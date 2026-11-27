@@ -1,0 +1,55 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write   # faqat Release yaratish uchun
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versiyani aniqlash
+        id: v
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "tag vX.Y.Z bo'lishi kerak"; exit 1; }
+            echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "version=0.0.0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sintaksis va testlar
+        run: |
+          python3 -m compileall -q src
+          python3 tests/test_logic.py
+
+      - name: .deb build
+        run: scripts/build_deb.sh "${{ steps.v.outputs.version }}"
+
+      - name: Checksum
+        working-directory: build
+        run: sha256sum *.deb > SHA256SUMS && cat SHA256SUMS
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-shortcuts-deb
+          path: |
+            build/*.deb
+            build/SHA256SUMS
+
+      - name: Release (faqat tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" build/*.deb build/SHA256SUMS \
+            --title "$GITHUB_REF_NAME" --generate-notes

@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Win Shortcuts
+Exec=win-shortcuts
+Icon=input-keyboard
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

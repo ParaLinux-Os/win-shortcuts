@@ -1,0 +1,33 @@
+# win-shortcuts
+
+Linux Mint (Cinnamon, X11) uchun Windows klaviatura shortcutlari. Tray'da ishlaydi, GitHub Releases orqali yangilanadi.
+
+## O'rnatish
+[Releases](https://github.com/TheUzbekDev/win-shortcuts/releases) dan `.deb` ni yuklab:
+
+    sudo apt install ./win-shortcuts_X.Y.Z_all.deb
+
+Birinchi ishga tushganda shortcutlarni qo'llashni so'raydi. Asl sozlamalar zaxiraga olinadi.
+
+## Buyruqlar
+    win-shortcuts apply | restore | check-update | version
+
+## Qo'llanadigan shortcutlar
+Win+E, Win+D, Win+L, Win+R, Win+I, Win+P, Win+Pause, Win+V (copyq kerak), Win+. (emoji dasturi kerak),
+Win+Shift+S (maydonni clipboard'ga), Print, Alt+Print, Win+Up/Down/Left/Right, Win+Shift+Left/Right (monitor),
+Win+Ctrl+Left/Right (ish stollari), Win+Tab (Mint'da mos kalit bo'lsa), Ctrl+Shift+Esc, Alt+F4.
+Mint versiyasida mos kalit yoki dastur bo'lmasa, o'tkazib yuboriladi va hisobotda ko'rsatiladi.
+Windows tugmalari bilan to'qnashadigan eski Mint bog'lamlari olib tashlanadi (restore qaytaradi).
+
+## Yangilanish
+Ilova 6 soatda bir `releases/latest` ni tekshiradi. Yangi versiya bo'lsa dialog chiqadi; "Ha" bosilsa:
+faqat `github.com` hostlaridan HTTPS orqali yuklaydi, SHA256 ni tekshiradi, paket nomi/versiyasini reliz bilan solishtiradi,
+`pkexec` bilan parol so'rab o'rnatadi. Ilova ichida hech qanday token yo'q.
+
+Eslatma: checksum yuklash buzilishidan himoya qiladi; repo akkaunti buzilsa, hujumchi ikkalasini ham almashtira oladi.
+Shuning uchun GitHub akkauntida 2FA yoqing.
+
+## Yangi reliz
+    git tag v1.0.1 && git push origin v1.0.1
+
+GitHub Actions `.deb` ni build qilib, Release yaratadi.

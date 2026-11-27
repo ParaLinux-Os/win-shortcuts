@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Win Shortcuts
+Comment=Windows keyboard shortcuts for Linux Mint
+Exec=win-shortcuts
+Icon=input-keyboard
+Categories=Utility;Settings;
