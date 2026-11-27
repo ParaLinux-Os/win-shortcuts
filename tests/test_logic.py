@@ -57,7 +57,7 @@ def main():
     os.chmod(fake, os.stat(fake).st_mode | stat.S_IXUSR)
     db = os.path.join(tmp, "db.json")
     json.dump(START, open(db, "w"))
-    os.environ.update(FAKE_DB=db, PATH=tmp + os.pathsep + os.environ["PATH"], XDG_CONFIG_HOME=tmp)
+    os.environ.update(XDG_CURRENT_DESKTOP="X-Cinnamon", FAKE_DB=db, PATH=tmp + os.pathsep + os.environ["PATH"], XDG_CONFIG_HOME=tmp)
 
     from win_shortcuts import shortcuts, updater
 

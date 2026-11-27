@@ -1,6 +1,6 @@
 # win-shortcuts
 
-Linux Mint (Cinnamon, X11) uchun Windows klaviatura shortcutlari. Tray'da ishlaydi, GitHub Releases orqali yangilanadi.
+Linux Mint (Xfce va Cinnamon, X11) uchun Windows klaviatura shortcutlari. Tray'da ishlaydi, GitHub Releases orqali yangilanadi.
 
 ## O'rnatish
 [Releases](https://github.com/TheUzbekDev/win-shortcuts/releases) dan `.deb` ni yuklab:
@@ -18,6 +18,12 @@ Win+Shift+S (maydonni clipboard'ga), Print, Alt+Print, Win+Up/Down/Left/Right, W
 Win+Ctrl+Left/Right (ish stollari), Win+Tab (Mint'da mos kalit bo'lsa), Ctrl+Shift+Esc, Alt+F4.
 Mint versiyasida mos kalit yoki dastur bo'lmasa, o'tkazib yuboriladi va hisobotda ko'rsatiladi.
 Windows tugmalari bilan to'qnashadigan eski Mint bog'lamlari olib tashlanadi (restore qaytaradi).
+
+## Xfce
+`xfconf-query` orqali o'rnatiladi. Win tugmasi yakka o'zi bosilib **qo'yib yuborilganda** Whisker menyusini ochadi
+(`xcape`: yakka Win -> Ctrl+Esc), shuning uchun Win+E, Win+D... kombinatsiyalariga halal bermaydi.
+Win+Left/Right = yarimga yopishtirish, Win+Up = kattalashtirish/qaytarish, Win+Down = minimize.
+`sudo apt install xcape` kerak (paket Recommends orqali o'zi tortadi).
 
 ## Yangilanish
 Ilova 6 soatda bir `releases/latest` ni tekshiradi. Yangi versiya bo'lsa dialog chiqadi; "Ha" bosilsa:

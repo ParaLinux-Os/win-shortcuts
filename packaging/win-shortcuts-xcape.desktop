@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Win Shortcuts (Win key)
+Exec=win-shortcuts xcape-start
+NoDisplay=true
+OnlyShowIn=XFCE;
+X-GNOME-Autostart-enabled=true

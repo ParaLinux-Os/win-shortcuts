@@ -139,7 +139,7 @@ def _dedup(items):
     return out
 
 
-def apply():
+def apply_cinnamon():
     """Windows shortcutlarini o'rnatadi. Hisobot qatorlarini qaytaradi."""
     report = []
     snap = snapshot()
@@ -194,7 +194,7 @@ def apply():
     return report
 
 
-def restore():
+def restore_cinnamon():
     """Asl sozlamalarni qaytaradi."""
     if not BACKUP.exists():
         raise RuntimeError("zaxira topilmadi (shortcutlar hali qo'llanmagan)")
@@ -210,3 +210,26 @@ def restore():
     gs("set", LIST_SCHEMA, "custom-list", gv_list(orig))
     BACKUP.unlink()
     return ["asl sozlamalar qaytarildi"]
+
+
+def desktop():
+    d = os.environ.get("XDG_CURRENT_DESKTOP", "").upper()
+    if "XFCE" in d:
+        return "xfce"
+    if "CINNAMON" in d:
+        return "cinnamon"
+    raise RuntimeError(f"qo'llab-quvvatlanmaydigan desktop: {d or 'noma`lum'}")
+
+
+def apply():
+    if desktop() == "xfce":
+        from . import xfce
+        return xfce.apply()
+    return apply_cinnamon()
+
+
+def restore():
+    if desktop() == "xfce":
+        from . import xfce
+        return xfce.restore()
+    return restore_cinnamon()
