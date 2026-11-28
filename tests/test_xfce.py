@@ -71,7 +71,7 @@ def main():
         open(p, "w").write(body)
     for name in ("thunar", "xflock4", "xfce4-appfinder", "xfce4-display-settings", "xfce4-settings-manager",
                  "xfce4-screenshooter", "xfce4-taskmanager", "xfce4-popup-whiskermenu", "copyq", "xcape", "pkill",
-                 "xprop", "xdotool"):
+                 "xprop", "xdotool", "xwininfo", "wmctrl"):
         open(os.path.join(tmp, name), "w").write("#!/bin/sh\nexit 0\n")
     for name in os.listdir(tmp):
         p = os.path.join(tmp, name)
@@ -86,8 +86,10 @@ def main():
         assert d["/commands/custom/<Super>v"] == "copyq toggle"
         assert "/commands/custom/Super_L" not in d, "Super_L bog'lamasi qolib ketdi"
         assert d["/commands/custom/<Primary>Escape"] == "xfce4-popup-whiskermenu"
-        assert d["/xfwm4/custom/<Super>Left"] == "tile_left_key"
-        assert d["/commands/custom/<Super>Down"] == "win-shortcuts minimize"
+        assert d["/commands/custom/<Super>Left"] == "win-shortcuts snap left"
+        assert d["/commands/custom/<Super>Up"] == "win-shortcuts snap up"
+        assert "/xfwm4/custom/<Super>Left" not in d, "xfwm4 bog'lamasi qolib ketdi"
+        assert d["/commands/custom/<Super>Down"] == "win-shortcuts snap down"
         assert d["/commands/custom/<Super>d"] == "win-shortcuts show-desktop"
         assert d["/commands/custom/<Super>1"] == "win-shortcuts app 1" and d["/commands/custom/<Super>9"] == "win-shortcuts app 9"
         assert "/xfwm4/custom/<Super>d" not in d and "/xfwm4/custom/<Super>Down" not in d
@@ -105,6 +107,7 @@ def main():
     def check3(d):  # wmctrl/xdotool yo'q: xfwm4 zaxira varianti
         assert d["/xfwm4/custom/<Super>d"] == "show_desktop_key"
         assert d["/xfwm4/custom/<Super>Down"] == "hide_window_key"
+        assert d["/xfwm4/custom/<Super>Left"] == "tile_left_key"
 
     run(db, START, check1)
     run(db, START_DEFAULT_ONLY, check2)

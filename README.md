@@ -39,6 +39,12 @@ Win+D (wmctrl) va Win+Down (xdotool) Win+E bilan bir xil usulda ishlaydi; kerakl
   faol bo'lsa keyingi oynasiga o'tadi (bitta bo'lsa minimize). Ro'yxat: `win-shortcuts pins`.
   O'zingiz belgilash uchun `~/.config/win-shortcuts/pins.conf` yarating (har qatorda bitta `.desktop` fayl nomi yoki yo'li).
 
+## Win+strelkalar (snap, wmctrl + xdotool + x11-utils kerak)
+- **Win+Up**: tepa yarmi -> maximize. **Win+Down**: past yarmi -> minimize.
+- Tepa/past yarmida **Win+Left/Right** = chorak ekran (masalan yuqori-chap).
+- Teskari tugma bir qadam orqaga qaytaradi; oddiy holatga qaytganda asl joy/o'lcham tiklanadi.
+- Chap/o'ng yarimda Win+Up/Down = chorak. Maximize'dan Win+Down = oddiy holat, Win+Left/Right = yarim.
+
 ## Yangilanish
 Ilova 6 soatda bir `releases/latest` ni tekshiradi. Yangi versiya bo'lsa dialog chiqadi; "Ha" bosilsa:
 faqat `github.com` hostlaridan HTTPS orqali yuklaydi, SHA256 ni tekshiradi, paket nomi/versiyasini reliz bilan solishtiradi,

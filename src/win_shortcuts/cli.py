@@ -2,7 +2,7 @@ import sys
 
 from . import __version__
 
-USAGE = "foydalanish: win-shortcuts [run|apply|restore|status|pins|terminal [ctrl-c]|check-update|version]"
+USAGE = "foydalanish: win-shortcuts [run|apply|restore|status|pins|snap up/down/left/right|terminal [ctrl-c]|check-update|version]"
 
 
 def main(argv=None):
@@ -37,6 +37,9 @@ def main(argv=None):
             print(USAGE, file=sys.stderr)
             return 2
         return windows.app(int(argv[1]))
+    elif cmd == "snap":
+        from . import windows
+        return windows.snap(argv[1] if len(argv) > 1 else "")
     elif cmd == "pins":
         from . import windows
         print("\n".join(f"{i}: {a['name']} ({a['path']})" for i, a in enumerate(windows.pins(), 1)) or "yo'q")

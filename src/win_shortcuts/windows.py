@@ -12,6 +12,7 @@ import os
 import re
 import shlex
 import subprocess
+import time
 from pathlib import Path
 
 from . import shortcuts as sc
@@ -220,4 +221,173 @@ def app(n):
     else:
         visible = [w for w in wins if "HIDDEN" not in w["state"]]
         _xdotool("windowactivate", (visible or wins)[-1]["id"])
+    return 0
+
+
+# ---------------- Win+strelkalar: snap holat mashinasi ----------------
+#
+# Holat: "N" (oddiy), "M" (maximize) yoki (ustun, qator): ustun L/F/R, qator T/F/B (F = to'liq).
+#   Up:   B->F, F->T, T->maximize      Down: T->F, F->B, B->minimize
+#   Left: R->F, F->L                   Right: L->F, F->R
+#   (F,F) = oddiy holat (oldingi o'lcham/joy qaytariladi); maximize'dan Left/Right = chap/o'ng yarim.
+
+def step(state, key):
+    if state == "N":
+        c, r = "F", "F"
+    elif state == "M":
+        if key == "up":
+            return "M"
+        if key == "down":
+            return "N"
+        return ("L" if key == "left" else "R", "F")
+    else:
+        c, r = state
+    if key == "up":
+        if r == "B":
+            r = "F"
+        elif r == "F":
+            r = "T"
+        else:
+            return "M"
+    elif key == "down":
+        if r == "T":
+            r = "F"
+        elif r == "F":
+            r = "B"
+        else:
+            return "MIN"
+    elif key == "left":
+        c = "F" if c == "R" else "L" if c == "F" else c
+    else:
+        c = "F" if c == "L" else "R" if c == "F" else c
+    return "N" if (c, r) == ("F", "F") else (c, r)
+
+
+def _monitors():
+    mons = []
+    for line in _run(["xrandr", "--query"]).splitlines():
+        if " connected" in line:
+            m = re.search(r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", line)
+            if m:
+                w, h, x, y = (int(v) for v in m.groups())
+                mons.append((x, y, w, h))
+    return mons
+
+
+def _workarea(cx, cy):
+    """Oyna turgan monitorning ish maydoni (panellar ayirilgan): (x, y, w, h)."""
+    nums = [int(n) for n in re.findall(r"-?\d+", _run(["xprop", "-root", "_NET_WORKAREA"]).split("=", 1)[-1])]
+    i = _current_desktop() * 4
+    wa = nums[i:i + 4] or nums[:4]
+    if len(wa) < 4:
+        return None
+    mon = next((m for m in _monitors() if m[0] <= cx < m[0] + m[2] and m[1] <= cy < m[1] + m[3]), None)
+    if mon is None:
+        return tuple(wa)
+    x1, y1 = max(wa[0], mon[0]), max(wa[1], mon[1])
+    x2, y2 = min(wa[0] + wa[2], mon[0] + mon[2]), min(wa[1] + wa[3], mon[1] + mon[3])
+    return (x1, y1, x2 - x1, y2 - y1)
+
+
+def _frame_rect(wid):
+    """Oynaning tashqi (sarlavha bilan) to'rtburchagi."""
+    out = _run(["xwininfo", "-id", hex(wid), "-frame"])
+    vals = []
+    for pat in ("Absolute upper-left X:", "Absolute upper-left Y:", "Width:", "Height:"):
+        m = re.search(re.escape(pat) + r"\s*(-?\d+)", out)
+        if not m:
+            return None
+        vals.append(int(m.group(1)))
+    return tuple(vals)
+
+
+def classify(rect, wa, flags):
+    if "MAXIMIZED_VERT" in flags and "MAXIMIZED_HORZ" in flags:
+        return "M"
+    X, Y, W, H = wa
+    x, y, w, h = rect
+
+    def axis(p, size, P, S):
+        t = max(12, S * 0.02)
+        if abs(p - P) <= t and abs(size - S) <= 2 * t:
+            return "F"
+        if abs(p - P) <= t and abs(size - S / 2) <= 2 * t:
+            return "A"
+        if abs(p + size - P - S) <= t and abs(size - S / 2) <= 2 * t:
+            return "Z"
+        return None
+
+    c, r = axis(x, w, X, W), axis(y, h, Y, H)
+    if c is None or r is None:
+        return "N"
+    if c == r == "F":
+        return "M"
+    return ({"A": "L", "Z": "R"}.get(c, "F"), {"A": "T", "Z": "B"}.get(r, "F"))
+
+
+def _target(wa, c, r):
+    X, Y, W, H = wa
+    xs = {"L": (X, W // 2), "R": (X + W // 2, W - W // 2), "F": (X, W)}[c]
+    ys = {"T": (Y, H // 2), "B": (Y + H // 2, H - H // 2), "F": (Y, H)}[r]
+    return (xs[0], ys[0], xs[1], ys[1])
+
+
+def _wmctrl_max(wid, op):
+    subprocess.run(["wmctrl", "-i", "-r", hex(wid), "-b", f"{op},maximized_vert,maximized_horz"],
+                   capture_output=True, timeout=5)
+
+
+def _place(wid, rect):
+    """Oynani tashqi to'rtburchak bo'yicha joylaydi; sarlavha/chegara farqini bir marta tuzatadi."""
+    x, y, w, h = rect
+    _wmctrl_max(wid, "remove")
+
+    def send(a, b, c, d):
+        subprocess.run(["wmctrl", "-i", "-r", hex(wid), "-e", f"0,{a},{b},{c},{d}"], capture_output=True, timeout=5)
+
+    send(x, y, w, h)
+    time.sleep(0.05)
+    m = _frame_rect(wid)
+    if m and m != (x, y, w, h):
+        send(x + (x - m[0]), y + (y - m[1]), w + (w - m[2]), h + (h - m[3]))
+
+
+def snap(key):
+    if key not in ("up", "down", "left", "right"):
+        return 2
+    d = _state_dir()
+    with open(d / "snap.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        wid = _active()
+        wins = {w["id"]: w for w in _windows()}
+        w = wins.get(wid)
+        rect = _frame_rect(wid) if w and "HIDDEN" not in w["state"] else None
+        if not rect:
+            return 1
+        wa = _workarea(rect[0] + rect[2] // 2, rect[1] + rect[3] // 2)
+        if not wa:
+            return 1
+        state = classify(rect, wa, w["state"])
+        new = step(state, key)
+        sf = d / "snap.json"
+        try:
+            saved = {int(k): v for k, v in json.loads(sf.read_text()).items() if int(k) in wins}
+        except (OSError, ValueError):
+            saved = {}
+        if state == "N" and new not in ("N", "MIN"):
+            saved[wid] = list(rect)  # asl joy/o'lchamni eslab qolamiz
+        if new == "MIN":
+            _xdotool("windowminimize", wid)
+        elif new == "M":
+            _wmctrl_max(wid, "add")
+        elif new == "N":
+            if state == "M" and wid not in saved:
+                _wmctrl_max(wid, "remove")
+            else:
+                X, Y, W, H = wa
+                default = [X + W // 5, Y + H // 5, W * 3 // 5, H * 3 // 5]
+                _place(wid, saved.pop(wid, default))
+        else:
+            _place(wid, _target(wa, *new))
+        sf.write_text(json.dumps(saved))
     return 0

@@ -70,6 +70,12 @@ def _plan():
         wm.pop("<Super>Down")
     else:
         notes.append("Win+Down uchun xdotool kerak (sudo apt install xdotool)")
+    if have_x and shutil.which("xwininfo") and shutil.which("wmctrl"):
+        for key in ("Up", "Down", "Left", "Right"):
+            cmds[f"<Super>{key}"] = f"win-shortcuts snap {key.lower()}"
+            wm.pop(f"<Super>{key}", None)
+    else:
+        notes.append("Win+strelkalar zaxira (xfwm4) rejimida; to'liq snap uchun: sudo apt install wmctrl xdotool x11-utils")
     for accel, variants in CMDS:
         cmd = next((c for c in variants if shutil.which(c.split()[0])), None)
         if cmd:
