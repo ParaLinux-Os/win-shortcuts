@@ -14,7 +14,10 @@ a = sys.argv[1:]
 if a[0] == "-root":
     p = a[1]
     if p == "_NET_CLIENT_LIST_STACKING":
-        print("_NET_CLIENT_LIST_STACKING(WINDOW): window id # " + ", ".join(hex(i) for i in db["stack"]))
+        vis = [i for i in db["stack"] if i not in db.get("not_in_stack", [])]
+        print("_NET_CLIENT_LIST_STACKING(WINDOW): window id # " + ", ".join(hex(i) for i in vis))
+    elif p == "_NET_CLIENT_LIST":
+        print("_NET_CLIENT_LIST(WINDOW): window id # " + ", ".join(hex(int(i)) for i in db["win"]))
     elif p == "_NET_ACTIVE_WINDOW":
         print("_NET_ACTIVE_WINDOW(WINDOW): window id # " + hex(db["active"]))
     elif p == "_NET_CURRENT_DESKTOP":
@@ -43,6 +46,8 @@ w = db["win"][a[1]]
 if a[0] == "windowminimize":
     if "HIDDEN" not in w["state"]:
         w["state"].append("HIDDEN")
+elif a[0] == "windowmap":
+    w["state"] = [s for s in w["state"] if s != "HIDDEN"]
 elif a[0] == "windowactivate":
     if not os.environ.get("FAKE_NO_RESTORE"):
         w["state"] = [s for s in w["state"] if s != "HIDDEN"]
@@ -54,7 +59,7 @@ import json, os, sys
 P = os.environ["FAKE_XW"]
 db = json.load(open(P))
 a = sys.argv[1:]
-if a[0] == "-i" and a[1] == "-a":
+if a[0] == "-i" and a[1] == "-a" and not os.environ.get("FAKE_NO_A"):
     w = db["win"][str(int(a[2], 16))]
     w["state"] = [s for s in w["state"] if s != "HIDDEN"]
     db["active"] = int(a[2], 16)
@@ -142,16 +147,23 @@ def main():
         "10": W(cls=("xfce4-terminal", "Xfce4-terminal")), "11": W(cls=("xfce4-terminal", "Xfce4-terminal")),
         "12": W(["HIDDEN"], cls=("thunar", "Thunar"))}}
     save(base)
-    windows.app(2)  # thunar yashirin -> qaytadi
+    windows.app(2)  # thunar minimize -> oldingi holatida qaytadi
     d = load()
     assert not hidden(d, 12) and d["active"] == 12
-    windows.app(2)  # faol va bitta -> minimize
+    windows.app(2)  # faol -> minimize
     assert hidden(load(), 12)
     save(base)
-    windows.app(1)  # terminal faol, ikkita oyna -> keyingisiga
-    assert load()["active"] == 11
-    windows.app(1)  # aylanib birinchisiga
-    assert load()["active"] == 10
+    windows.app(1)  # terminal faol (ikki oyna) -> faqat faol oyna minimize, boshqasi tegilmaydi
+    d = load()
+    assert hidden(d, 10) and not hidden(d, 11), d
+    windows.app(1)  # 11 ochiq, lekin faol emas -> oldinga chiqadi
+    d = load()
+    assert not hidden(d, 11) and d["active"] == 11
+    windows.app(1)  # 11 faol -> minimize
+    assert hidden(load(), 11)
+    windows.app(1)  # hammasi minimize -> eng so'nggisi qaytadi
+    d = load()
+    assert sum(not hidden(d, i) for i in (10, 11)) == 1, d
     # minimize qilingan oyna "faol" bo'lib qolgan (xfwm4'da shunday bo'ladi): Win+N uni QAYTARISHI kerak
     save({"stack": [12], "active": 12, "win": {"12": W(["HIDDEN"], cls=("thunar", "Thunar"))}})
     windows.app(2)
@@ -162,6 +174,17 @@ def main():
     windows.app(2)
     del os.environ["FAKE_NO_RESTORE"]
     assert not hidden(load(), 12), "zaxira usul ishlamadi"
+    # uchinchi usul: xdotool windowactivate ham, wmctrl -a ham qaytara olmasa, windowmap
+    save({"stack": [12], "active": 12, "win": {"12": W(["HIDDEN"], cls=("thunar", "Thunar"))}})
+    os.environ["FAKE_NO_RESTORE"] = "1"
+    os.environ["FAKE_NO_A"] = "1"
+    windows.app(2)
+    del os.environ["FAKE_NO_RESTORE"], os.environ["FAKE_NO_A"]
+    assert not hidden(load(), 12), "windowmap usuli ishlamadi"
+    # minimize qilingan oyna stack ro'yxatida bo'lmasa ham topilishi kerak (_NET_CLIENT_LIST)
+    save({"stack": [12], "not_in_stack": [12], "active": 0, "win": {"12": W(["HIDDEN"], cls=("thunar", "Thunar"))}})
+    windows.app(2)
+    assert not hidden(load(), 12) and not launched, "stack'da yo'q minimize oyna topilmadi (yangi nusxa ochilmasligi kerak)"
     save(base)
     assert windows.app(3) == 1 and not launched
     d = load()

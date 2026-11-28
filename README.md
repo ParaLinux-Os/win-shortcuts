@@ -35,8 +35,8 @@ Win+D (wmctrl) va Win+Down (xdotool) Win+E bilan bir xil usulda ishlaydi; kerakl
 ## Win+D va Win+1..9 (Xfce, xdotool + x11-utils kerak)
 - **Win+D**: ko'rinib turgan hamma oyna minimize bo'ladi. Yana bossangiz **faqat oxirgi faol oyna** qaytadi
   (maximize/tile holati saqlanadi), qolganlari minimize bo'lib qoladi.
-- **Win+1..9**: paneldagi N-launcher. Dastur ishlamasa ishga tushadi, ishlayotgan bo'lsa oynasiga o'tadi,
-  faol bo'lsa keyingi oynasiga o'tadi (bitta bo'lsa minimize). Ro'yxat: `win-shortcuts pins`.
+- **Win+1..9**: paneldagi N-launcher. Dastur ishlamasa ishga tushadi; oynasi faol bo'lsa minimize bo'ladi;
+  minimize bo'lsa oldingi holatida (maximize/yopishtirilgan) qaytadi; ochiq lekin orqada bo'lsa oldinga chiqadi. Ro'yxat: `win-shortcuts pins`.
   O'zingiz belgilash uchun `~/.config/win-shortcuts/pins.conf` yarating (har qatorda bitta `.desktop` fayl nomi yoki yo'li).
 
 ## Win+strelkalar (snap, wmctrl + xdotool + x11-utils kerak)

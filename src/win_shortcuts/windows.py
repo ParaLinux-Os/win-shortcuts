@@ -72,14 +72,21 @@ def read_log():
 
 
 def _activate(wid):
-    """Oynani faollashtiradi; minimize bo'lsa qaytaradi (bir necha usul bilan)."""
-    _xdotool("windowactivate", wid)
-    time.sleep(0.12)
-    if "HIDDEN" in _info(wid)["state"]:
-        _try(["wmctrl", "-i", "-a", hex(wid)])
+    """Oynani faollashtiradi; minimize bo'lsa, oldingi holatida (maximize/yopishtirilgan) qaytaradi."""
+    methods = [
+        lambda: _xdotool("windowactivate", wid),
+        lambda: _try(["wmctrl", "-i", "-a", hex(wid)]),
+        lambda: (_try(["xdotool", "windowmap", str(wid)]), _xdotool("windowactivate", wid)),
+        lambda: _try(["wmctrl", "-i", "-r", hex(wid), "-b", "remove,hidden"]),
+    ]
+    for i, method in enumerate(methods, 1):
+        method()
         time.sleep(0.12)
-        if "HIDDEN" in _info(wid)["state"]:
-            _try(["wmctrl", "-i", "-r", hex(wid), "-b", "remove,hidden"])
+        if "HIDDEN" not in _info(wid)["state"]:
+            _log(f"  oyna {hex(wid)} faollashtirildi (usul {i})")
+            return True
+    _log(f"  oyna {hex(wid)} qaytarilmadi (hamma usul sinaldi)")
+    return False
 
 
 def _xdotool(action, wid):
@@ -108,8 +115,9 @@ def _eligible(w):
 
 def _windows():
     """Oddiy oynalar, stack tartibida (pastdan tepaga)."""
-    ids = _hex_ids(_run(["xprop", "-root", "_NET_CLIENT_LIST_STACKING"]))
-    wins = [_info(i) for i in ids]
+    stack = _hex_ids(_run(["xprop", "-root", "_NET_CLIENT_LIST_STACKING"]))
+    extra = [i for i in _hex_ids(_run(["xprop", "-root", "_NET_CLIENT_LIST"])) if i not in stack]
+    wins = [_info(i) for i in extra + stack]  # stack'da yo'qlari (minimize) pastda
     return [w for w in wins if _eligible(w)]
 
 
@@ -244,24 +252,29 @@ def _launch(path):
 
 
 def app(n):
+    """Win+N: ishlamasa ochadi; ochiq va faol bo'lsa minimize; minimize bo'lsa oldingi holatida qaytaradi."""
     apps = pins()
     if not 1 <= n <= len(apps):
+        _log(f"app {n}: bunday raqamda dastur yo'q (pinlar: {[a['name'] for a in apps]})")
         return 1
     a = apps[n - 1]
-    wins = [w for w in _windows() if _matches(w, a["keys"])]
+    all_wins = _windows()
+    wins = [w for w in all_wins if _matches(w, a["keys"])]
+    active = _active()
+    _log(f"app {n}: {a['name']} kalitlar={a['keys']} faol={hex(active) if active else None} mos_oynalar="
+         + str([(hex(w['id']), w['classes'], sorted(w['state'])) for w in wins]))
     if not wins:
+        _log("  mos oyna yo'q, ishga tushiriladi; barcha oynalar: " + str([w["classes"] for w in all_wins]))
         _launch(a["path"])
         return 0
-    mine = sorted(w["id"] for w in wins)
     visible = [w for w in wins if "HIDDEN" not in w["state"]]
-    active = _active()
-    if active in {w["id"] for w in visible}:  # minimize qilingan oyna faol hisoblanmaydi
-        if len(mine) == 1:
-            _xdotool("windowminimize", active)
-        else:
-            _activate(next((i for i in mine if i > active), mine[0]))
+    if active in {w["id"] for w in visible}:
+        _log(f"  faol oyna {hex(active)} minimize qilinadi")
+        _xdotool("windowminimize", active)
+    elif visible:
+        _activate(visible[-1]["id"])  # ochiq, lekin orqada: oldinga chiqaramiz
     else:
-        _activate((visible or wins)[-1]["id"])
+        _activate(wins[-1]["id"])  # hammasi minimize: eng so'nggisini qaytaramiz
     return 0
 
 
