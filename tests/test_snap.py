@@ -49,6 +49,9 @@ if w.get("pend"):
         w["pend_lag"] -= 1
     else:
         w["fx"], w["fy"], w["cw"], w["ch"] = w.pop("pend"); w.pop("pend_lag")
+        if os.environ.get("FAKE_INC"):
+            ix, iy = (int(v) for v in os.environ["FAKE_INC"].split(","))
+            w["cw"] -= w["cw"] % ix; w["ch"] -= w["ch"] % iy
     out = dict(w)
     json.dump(db, open(os.environ["FAKE_XW"], "w"))
 print(f"  Absolute upper-left X:  {w['fx']}\n  Absolute upper-left Y:  {w['fy']}")
