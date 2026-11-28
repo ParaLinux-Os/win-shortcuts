@@ -70,7 +70,8 @@ def main():
         p = os.path.join(tmp, name)
         open(p, "w").write(body)
     for name in ("thunar", "xflock4", "xfce4-appfinder", "xfce4-display-settings", "xfce4-settings-manager",
-                 "xfce4-screenshooter", "xfce4-taskmanager", "xfce4-popup-whiskermenu", "copyq", "xcape", "pkill"):
+                 "xfce4-screenshooter", "xfce4-taskmanager", "xfce4-popup-whiskermenu", "copyq", "xcape", "pkill",
+                 "wmctrl", "xdotool"):
         open(os.path.join(tmp, name), "w").write("#!/bin/sh\nexit 0\n")
     for name in os.listdir(tmp):
         p = os.path.join(tmp, name)
@@ -86,7 +87,9 @@ def main():
         assert "/commands/custom/Super_L" not in d, "Super_L bog'lamasi qolib ketdi"
         assert d["/commands/custom/<Primary>Escape"] == "xfce4-popup-whiskermenu"
         assert d["/xfwm4/custom/<Super>Left"] == "tile_left_key"
-        assert d["/xfwm4/custom/<Super>Down"] == "hide_window_key"
+        assert d["/commands/custom/<Super>Down"] == "win-shortcuts minimize"
+        assert d["/commands/custom/<Super>d"] == "win-shortcuts show-desktop"
+        assert "/xfwm4/custom/<Super>d" not in d and "/xfwm4/custom/<Super>Down" not in d
         assert d["/xfwm4/custom/<Super><Control>Left"] == "left_workspace_key"
         assert "/xfwm4/custom/<Control><Super>Left" not in d, "to'qnashuv olib tashlanmadi"
         assert d["/xfwm4/custom/<Alt><Control>Left"] == "left_workspace_key"
@@ -96,10 +99,45 @@ def main():
         assert d["/commands/custom/override"] == "true" and d["/xfwm4/custom/override"] == "true"
         assert d["/xfwm4/custom/<Alt>F4"] == "close_window_key", "standart bog'lama ko'chirilmadi"
         assert "/commands/custom/Super_L" not in d
+        assert d["/commands/custom/<Super>d"] == "win-shortcuts show-desktop"
+
+    def check3(d):  # wmctrl/xdotool yo'q: xfwm4 zaxira varianti
         assert d["/xfwm4/custom/<Super>d"] == "show_desktop_key"
+        assert d["/xfwm4/custom/<Super>Down"] == "hide_window_key"
 
     run(db, START, check1)
     run(db, START_DEFAULT_ONLY, check2)
+    for name in ("wmctrl", "xdotool"):
+        os.unlink(os.path.join(tmp, name))
+    run(db, START, check3)
+
+    # status() hamma narsani hisobot qilishi kerak
+    from win_shortcuts import shortcuts
+    json.dump(START, open(db, "w"))
+    rep = "\n".join(shortcuts.status())
+    assert "YOQ" in rep and "wmctrl yo'q" in rep, rep
+
+    # terminal
+    from win_shortcuts import terminal
+    os.makedirs(terminal.TERM_DIR, exist_ok=True)
+    acc0 = ('; xfce4-terminal GtkAccelMap rc-file         -*- scheme -*-\n'
+            '; (gtk_accel_path "<Actions>/terminal-window/copy" "<Primary><Shift>c")\n'
+            '; (gtk_accel_path "<Actions>/terminal-window/paste" "<Primary><Shift>v")\n'
+            '(gtk_accel_path "<Actions>/terminal-window/new-tab" "<Primary>t")\n')
+    rc0 = "[Configuration]\nFontName=Mono 12\nMiscCopyOnSelect=FALSE\n"
+    terminal.ACCELS.write_text(acc0)
+    terminal.RC.write_text(rc0)
+    terminal.apply()
+    a = terminal.ACCELS.read_text()
+    assert '"<Actions>/terminal-window/paste" "<Primary>v"' in a and "new-tab" in a
+    assert "<Primary>c" not in a
+    assert "MiscCopyOnSelect=TRUE" in terminal.RC.read_text() and "FontName=Mono 12" in terminal.RC.read_text()
+    terminal.apply(copy_ctrl_c=True)
+    assert '"<Actions>/terminal-window/copy" "<Primary>c"' in terminal.ACCELS.read_text()
+    terminal.apply()  # xavfsiz rejimga qaytish Ctrl+C ni olib tashlashi kerak
+    assert '"<Primary>c"' not in terminal.ACCELS.read_text()
+    terminal.restore()
+    assert terminal.ACCELS.read_text() == acc0 and terminal.RC.read_text() == rc0
     print("xfce testlari o'tdi")
 
 

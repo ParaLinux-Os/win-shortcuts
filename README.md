@@ -25,6 +25,13 @@ Windows tugmalari bilan to'qnashadigan eski Mint bog'lamlari olib tashlanadi (re
 Win+Left/Right = yarimga yopishtirish, Win+Up = kattalashtirish/qaytarish, Win+Down = minimize.
 `sudo apt install xcape` kerak (paket Recommends orqali o'zi tortadi).
 
+## Buyruqlar (qo'shimcha)
+    win-shortcuts status              # nima o'rnatilgan, nima yo'q
+    win-shortcuts terminal            # xfce4-terminal: Ctrl+V + belgilangan matn avtomatik nusxalanadi
+    win-shortcuts terminal ctrl-c     # Ctrl+C = nusxalash (ogohlantirish: Ctrl+C bilan to'xtatib bo'lmaydi)
+
+Win+D (wmctrl) va Win+Down (xdotool) Win+E bilan bir xil usulda ishlaydi; kerakli dastur yo'q bo'lsa `status` aytadi.
+
 ## Yangilanish
 Ilova 6 soatda bir `releases/latest` ni tekshiradi. Yangi versiya bo'lsa dialog chiqadi; "Ha" bosilsa:
 faqat `github.com` hostlaridan HTTPS orqali yuklaydi, SHA256 ni tekshiradi, paket nomi/versiyasini reliz bilan solishtiradi,

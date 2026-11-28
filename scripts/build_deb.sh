@@ -28,7 +28,7 @@ Section: utils
 Priority: optional
 Architecture: all
 Depends: python3, python3-gi, gir1.2-gtk-3.0, libglib2.0-bin, dpkg, apt, pkexec | policykit-1
-Recommends: xcape, copyq, gnome-system-monitor
+Recommends: xcape, wmctrl, xdotool, copyq, gnome-system-monitor
 Maintainer: TheUzbekDev <357479366+TheUzbekDev@users.noreply.github.com>
 Homepage: https://github.com/TheUzbekDev/win-shortcuts
 Description: Windows keyboard shortcuts for Linux Mint (Xfce and Cinnamon)

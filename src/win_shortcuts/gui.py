@@ -66,6 +66,7 @@ class Tray:
         items = [
             ("Windows shortcutlarini qo'llash", self.on_apply),
             ("Asl holatga qaytarish", self.on_restore),
+            ("Holatni ko'rsatish", self.on_status),
             ("Yangilanishni tekshirish", lambda *_: self.check(True)),
             ("Chiqish", lambda *_: Gtk.main_quit()),
         ]
@@ -114,6 +115,9 @@ class Tray:
             info("Tayyor", "\n".join(rep))
         except Exception as e:  # noqa: BLE001
             info("Xatolik", str(e))
+
+    def on_status(self, *_):
+        info("Holat", "\n".join(shortcuts.status()))
 
     def check(self, manual):
         def work():

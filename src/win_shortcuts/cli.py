@@ -2,7 +2,7 @@ import sys
 
 from . import __version__
 
-USAGE = "foydalanish: win-shortcuts [run|apply|restore|check-update|xcape-start|version]"
+USAGE = "foydalanish: win-shortcuts [run|apply|restore|status|terminal [ctrl-c]|check-update|version]"
 
 
 def main(argv=None):
@@ -25,6 +25,22 @@ def main(argv=None):
         from . import xfce
         if xfce.MARKER.exists():
             xfce.start_xcape()
+    elif cmd == "status":
+        from . import shortcuts
+        print("\n".join(shortcuts.status()))
+    elif cmd == "show-desktop":
+        from . import xfce
+        xfce.show_desktop()
+    elif cmd == "minimize":
+        from . import xfce
+        xfce.minimize()
+    elif cmd == "terminal":
+        from . import terminal
+        mode = argv[1] if len(argv) > 1 else "default"
+        if mode not in ("default", "ctrl-c"):
+            print(USAGE, file=sys.stderr)
+            return 2
+        print("\n".join(terminal.apply(copy_ctrl_c=(mode == "ctrl-c"))))
     elif cmd == "version":
         print(__version__)
     else:

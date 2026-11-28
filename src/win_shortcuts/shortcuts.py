@@ -233,3 +233,13 @@ def restore():
         from . import xfce
         return xfce.restore()
     return restore_cinnamon()
+
+
+def status():
+    try:
+        if desktop() == "xfce":
+            from . import xfce
+            return xfce.status()
+    except RuntimeError as e:
+        return [str(e)]
+    return ["holatni ko'rsatish hozircha faqat Xfce uchun"]

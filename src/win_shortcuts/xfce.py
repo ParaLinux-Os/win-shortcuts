@@ -19,7 +19,8 @@ XCAPE = ["xcape", "-t", "500", "-e", "Super_L=Control_L|Escape;Super_R=Control_L
 XCAPE_PATTERN = "^xcape -t 500 -e Super_L"
 PROP_RE = re.compile(r"^/(commands|xfwm4)/custom/([^/]+)(/.*)?$")
 
-# oyna menejeri (xfwm4) amallari
+# oyna menejeri (xfwm4) amallari. Win+D va Win+Down odatda wmctrl/xdotool orqali (quyida _plan),
+# bular faqat zaxira variant.
 WM = {
     "<Super>Left": "tile_left_key",
     "<Super>Right": "tile_right_key",
@@ -42,6 +43,71 @@ CMDS = [
     ("<Super>period", ["emote", "gnome-characters", "gucharmap"]),
     ("<Primary><Shift>Escape", ["xfce4-taskmanager"]),
 ]
+
+
+def _human(accel):
+    for a, b in (("<Super>", "Win+"), ("<Primary>", "Ctrl+"), ("<Control>", "Ctrl+"),
+                 ("<Shift>", "Shift+"), ("<Alt>", "Alt+")):
+        accel = accel.replace(a, b)
+    return accel
+
+
+def _plan():
+    """Nima o'rnatilishini hisoblaydi: (xfwm4 amallari, buyruqlar, menyu tuzatishi, izohlar)."""
+    notes = []
+    wm = dict(WM)
+    cmds = {}
+    if shutil.which("wmctrl"):
+        cmds["<Super>d"] = "win-shortcuts show-desktop"
+        wm.pop("<Super>d")
+    else:
+        notes.append("wmctrl yo'q: Win+D oyna menejeri orqali ishlaydi, ishonchsizroq (sudo apt install wmctrl)")
+    if shutil.which("xdotool"):
+        cmds["<Super>Down"] = "win-shortcuts minimize"
+        wm.pop("<Super>Down")
+    else:
+        notes.append("xdotool yo'q: Win+Down minimize qilmasligi mumkin (sudo apt install xdotool)")
+    for accel, variants in CMDS:
+        cmd = next((c for c in variants if shutil.which(c.split()[0])), None)
+        if cmd:
+            cmds[accel] = cmd
+        else:
+            notes.append(f"{_human(accel)}: dastur o'rnatilmagan [{variants[0].split()[0]}] (sudo apt install {variants[0].split()[0]})")
+    menu_fix = bool(shutil.which("xcape") and shutil.which("xfce4-popup-whiskermenu"))
+    if menu_fix:
+        cmds["<Primary>Escape"] = "xfce4-popup-whiskermenu"
+    else:
+        notes.append("xcape yoki whiskermenu yo'q: Win menyuni bosilishi bilan ochaveradi (sudo apt install xcape)")
+    return wm, cmds, menu_fix, notes
+
+
+def show_desktop():
+    out = subprocess.run(["wmctrl", "-m"], capture_output=True, text=True, timeout=5).stdout.lower()
+    on = "showing the desktop: on" in out
+    subprocess.run(["wmctrl", "-k", "off" if on else "on"], timeout=5)
+
+
+def minimize():
+    subprocess.run(["xdotool", "getactivewindow", "windowminimize"], timeout=5)
+
+
+def status():
+    """Hozirgi holat: har bir kutilgan shortcut o'rnatilganmi."""
+    if not shutil.which("xfconf-query"):
+        return ["xfconf-query topilmadi"]
+    state = listing()
+    wm, cmds, menu_fix, notes = _plan()
+    out = [f"Qo'llangan: {'ha' if BACKUP.exists() else 'YOQ (tray -> Windows shortcutlarini qo`llash)'}"]
+    for tree, items in (("xfwm4", wm), ("commands", cmds)):
+        for accel, want in items.items():
+            got = state.get(f"/{tree}/custom/{accel}")
+            out.append(("OK   " if got == want else "YOQ  ") + f"{_human(accel)} -> {want}" + ("" if got == want else f"  (hozir: {got})"))
+    if menu_fix:
+        r = subprocess.run(["pgrep", "-u", str(os.getuid()), "-f", XCAPE_PATTERN], capture_output=True)
+        out.append(("OK   " if r.returncode == 0 else "YOQ  ") + "xcape ishlayapti (Win qo'yib yuborilganda menyu)")
+        out.append(("OK   " if "/commands/custom/Super_L" not in state else "YOQ  ") + "eski Super_L bog'lamasi olib tashlangan")
+    out += ["-- " + n for n in notes]
+    return out
 
 
 def xq(*args):
@@ -133,21 +199,10 @@ def apply():
                             put(t, v)
                 put(ov, "true")
 
-        want_cmd = {}
-        for accel, cmds in CMDS:
-            cmd = next((c for c in cmds if shutil.which(c.split()[0])), None)
-            if cmd:
-                want_cmd[accel] = cmd
-            else:
-                report.append(f"o'tkazildi (dastur o'rnatilmagan): {accel} [{cmds[0].split()[0]}]")
+        wm, want_cmd, menu_fix, notes = _plan()
+        report.extend(notes)
 
-        menu_fix = bool(shutil.which("xcape") and shutil.which("xfce4-popup-whiskermenu"))
-        if menu_fix:
-            want_cmd["<Primary>Escape"] = "xfce4-popup-whiskermenu"
-        else:
-            report.append("xcape yoki whiskermenu yo'q: Win menyuni bosilishi bilan ochaveradi (sudo apt install xcape)")
-
-        mine = {sc.norm(a) for a in list(WM) + list(want_cmd)}
+        mine = {sc.norm(a) for a in list(wm) + list(want_cmd)}
         if menu_fix:
             mine.add(sc.norm("Super_L"))  # bosilishi bilan ochadigan bog'lamani olib tashlaymiz
 
@@ -157,7 +212,7 @@ def apply():
             if m and m.group(2) != "override" and sc.norm(m.group(2)) in mine:
                 drop(p)
 
-        for accel, action in WM.items():
+        for accel, action in wm.items():
             put(f"/xfwm4/custom/{accel}", action)
         for accel, cmd in want_cmd.items():
             put(f"/commands/custom/{accel}", cmd)
@@ -171,7 +226,12 @@ def apply():
     finally:
         _save(orig)
 
-    report.insert(0, f"{len(WM)} ta oyna va {len(want_cmd)} ta buyruq shortcuti o'rnatildi"
+    try:
+        from . import terminal
+        report.extend(terminal.apply())
+    except Exception as e:  # noqa: BLE001
+        report.append(f"terminal sozlanmadi: {e}")
+    report.insert(0, f"{len(wm)} ta oyna va {len(want_cmd)} ta buyruq shortcuti o'rnatildi"
                   + ("; Win endi qo'yib yuborilganda menyu ochadi" if menu_fix else ""))
     return report
 
@@ -189,6 +249,11 @@ def restore():
         except RuntimeError:
             pass
     stop_xcape()
+    try:
+        from . import terminal
+        terminal.restore()
+    except Exception:  # noqa: BLE001
+        pass
     for f in (BACKUP, MARKER):
         if f.exists():
             f.unlink()
