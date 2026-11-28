@@ -121,11 +121,15 @@ def install(info):
         fields = dict(l.split(": ", 1) for l in meta.stdout.splitlines() if ": " in l)
         if fields.get("Package") != "win-shortcuts" or fields.get("Version") != info["version"]:
             raise RuntimeError("paket ichidagi nom/versiya reliz bilan mos emas")
-        r = subprocess.run(["pkexec", "env", "DEBIAN_FRONTEND=noninteractive",
-                            "apt-get", "install", "-y", path], timeout=600)
+        r = subprocess.run(["pkexec", "/usr/bin/win-shortcuts", "root-install", path, expected, info["version"]],
+                           capture_output=True, text=True, timeout=1000)
         if r.returncode in (126, 127):
-            raise RuntimeError("o'rnatish bekor qilindi (parol kiritilmadi)")
+            raise RuntimeError("o'rnatish bekor qilindi (parol kiritilmadi yoki ruxsat berilmadi)")
         if r.returncode != 0:
-            raise RuntimeError(f"apt xatosi (kod {r.returncode})")
+            tail = "\n".join((r.stdout + "\n" + r.stderr).strip().splitlines()[-8:])
+            hint = ""
+            if "lock" in tail.lower():
+                hint = "\nBoshqa dastur (masalan Update Manager) apt'ni band qilgan. Uni yopib, qayta urinib ko'ring."
+            raise RuntimeError(f"o'rnatish xatosi (kod {r.returncode}):\n{tail}{hint}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

@@ -41,6 +41,9 @@ def main(argv=None):
             print(USAGE, file=sys.stderr)
             return 2
         print("\n".join(terminal.apply(copy_ctrl_c=(mode == "ctrl-c"))))
+    elif cmd == "root-install":
+        from .rootinstall import main as root_main
+        return root_main(argv[1:])
     elif cmd == "version":
         print(__version__)
     else:
