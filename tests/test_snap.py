@@ -26,6 +26,12 @@ else:
     w = db["win"][str(int(a[1], 16))]
     for p in a[2:]:
         if p == "_NET_WM_STATE":
+            if w.get("unmax_pending"):
+                w["unmax_pending"] -= 1
+                if w["unmax_pending"] == 0:  # WM maximize'ni asinxron olib tashlab, ESKI joyni qaytaradi
+                    w["state"] = [s for s in w["state"] if not s.startswith("MAXIMIZED")]
+                    w["fx"], w["fy"], w["cw"], w["ch"] = w["old"]
+                json.dump(db, open(os.environ["FAKE_XW"], "w"))
             print("_NET_WM_STATE(ATOM) = " + ", ".join("_NET_WM_STATE_" + s for s in w["state"]))
         elif p == "_NET_WM_WINDOW_TYPE":
             print("_NET_WM_WINDOW_TYPE(ATOM) = _NET_WM_WINDOW_TYPE_NORMAL")
@@ -38,6 +44,13 @@ XWININFO = r'''#!/usr/bin/env python3
 import json, os, sys
 db = json.load(open(os.environ["FAKE_XW"]))
 w = db["win"][str(int(sys.argv[2], 16))]
+if w.get("pend"):
+    if w["pend_lag"] > 0:
+        w["pend_lag"] -= 1
+    else:
+        w["fx"], w["fy"], w["cw"], w["ch"] = w.pop("pend"); w.pop("pend_lag")
+    out = dict(w)
+    json.dump(db, open(os.environ["FAKE_XW"], "w"))
 print(f"  Absolute upper-left X:  {w['fx']}\n  Absolute upper-left Y:  {w['fy']}")
 print(f"  Width: {w['cw'] + 4}\n  Height: {w['ch'] + 26}\n  Border width: 0")
 '''
@@ -47,15 +60,18 @@ P = os.environ["FAKE_XW"]
 db = json.load(open(P))
 a = sys.argv[1:]  # -i -r ID (-b op,flags | -e g,x,y,w,h)
 w = db["win"][str(int(a[2], 16))]
+flagged = any(s.startswith("MAXIMIZED") for s in w["state"])
 if a[3] == "-b":
     op = a[4].split(",")[0]
-    w["state"] = [s for s in w["state"] if not s.startswith("MAXIMIZED")]
-    if op == "add":
+    if op == "add" and not flagged:
+        w["old"] = [w["fx"], w["fy"], w["cw"], w["ch"]]
         w["state"] += ["MAXIMIZED_VERT", "MAXIMIZED_HORZ"]
-elif a[3] == "-e":
-    if not any(s.startswith("MAXIMIZED") for s in w["state"]):
-        g, x, y, cw, ch = (int(v) for v in a[4].split(","))
-        w["fx"], w["fy"], w["cw"], w["ch"] = x, y, cw, ch
+        w["fx"], w["fy"], w["cw"], w["ch"] = 0, 0, 1916, 1014
+    elif op == "remove" and flagged:
+        w["unmax_pending"] = 2
+elif a[3] == "-e" and not flagged:
+    g, x, y, cw, ch = (int(v) for v in a[4].split(","))
+    w["pend"], w["pend_lag"] = [x, y, cw, ch], 2
 json.dump(db, open(P, "w"))
 '''
 XDOTOOL = r'''#!/usr/bin/env python3
@@ -112,6 +128,23 @@ def main():
     def near(a, b):
         return all(abs(x - y) <= 1 for x, y in zip(a, b))
 
+    # --- maximize holatidan boshlash: WM maximize'ni kechikib olib tashlab, eski joyni qaytaradi ---
+    save({"stack": [1], "active": 1, "win": {"1": {
+        "state": ["MAXIMIZED_VERT", "MAXIMIZED_HORZ"], "fx": 0, "fy": 0, "cw": 1916, "ch": 1014, "old": [10, 40, 500, 300]}}})
+    r, st = press("up")
+    assert "MAXIMIZED_VERT" in st, "maximize'da Up hech narsa qilmasligi kerak"
+    r, st = press("right")
+    assert near(r, (960, 0, 960, 1040)) and "MAXIMIZED_VERT" not in st, r  # o'ng yarim (chapga ketmasligi kerak!)
+    r, st = press("left")
+    assert near(r, (384, 208, 1152, 624)), r            # oddiy holat (asl joy noma'lum -> markazda)
+    r, st = press("left")
+    assert near(r, (0, 0, 960, 1040)), r                # chap yarim
+    save({"stack": [1], "active": 1, "win": {
+        "1": {"state": ["MAXIMIZED_VERT", "MAXIMIZED_HORZ"], "fx": 0, "fy": 0, "cw": 1916, "ch": 1014, "old": [10, 40, 500, 300]}}})
+    os.remove(os.path.join(tmp, "win-shortcuts", "snap.json"))  # boshqa oyna: eslab qolingan joy yo'q
+    r, st = press("down")                               # maximize'dan Down -> oddiy holat (WM eski joyi)
+    assert "MAXIMIZED_VERT" not in st and near(r, (10, 40, 504, 326)), (r, st)
+
     ORIG = (300, 200, 804, 626)
     save({"stack": [1], "active": 1, "win": {"1": {"state": [], "fx": 300, "fy": 200, "cw": 800, "ch": 600}}})
     WA = (0, 0, 1920, 1040)
@@ -142,6 +175,7 @@ def main():
     assert near(r, (0, 520, 1920, 520)), r
     r, st = press("down")
     assert "HIDDEN" in st                               # minimize
+    assert "snap down" in open(os.path.join(tmp, "win-shortcuts", "snap.log")).read(), "log yozilmadi"
     print("snap testlari o'tdi")
 
 

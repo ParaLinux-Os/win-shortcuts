@@ -12,7 +12,9 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 import time
+import traceback
 from pathlib import Path
 
 from . import shortcuts as sc
@@ -39,6 +41,45 @@ def _active():
 def _current_desktop():
     m = re.search(r"=\s*(\d+)", _run(["xprop", "-root", "_NET_CURRENT_DESKTOP"]))
     return int(m.group(1)) if m else 0
+
+
+def _try(cmd):
+    try:
+        subprocess.run(cmd, capture_output=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
+def _log(msg):
+    """Diagnostika: ~/.../win-shortcuts/snap.log; terminaldan ishga tushirilsa ekranga ham chiqadi."""
+    try:
+        f = _state_dir() / "snap.log"
+        with open(f, "a") as fh:
+            fh.write(f"{time.strftime('%H:%M:%S')} {msg}\n")
+        if f.stat().st_size > 50000:
+            f.write_text("\n".join(f.read_text().splitlines()[-100:]) + "\n")
+    except OSError:
+        pass
+    if os.environ.get("WINSC_DEBUG") or sys.stdout.isatty():
+        print(msg)
+
+
+def read_log():
+    try:
+        return (_state_dir() / "snap.log").read_text()
+    except OSError:
+        return ""
+
+
+def _activate(wid):
+    """Oynani faollashtiradi; minimize bo'lsa qaytaradi (bir necha usul bilan)."""
+    _xdotool("windowactivate", wid)
+    time.sleep(0.12)
+    if "HIDDEN" in _info(wid)["state"]:
+        _try(["wmctrl", "-i", "-a", hex(wid)])
+        time.sleep(0.12)
+        if "HIDDEN" in _info(wid)["state"]:
+            _try(["wmctrl", "-i", "-r", hex(wid), "-b", "remove,hidden"])
 
 
 def _xdotool(action, wid):
@@ -100,7 +141,7 @@ def show_desktop():
             except (OSError, ValueError):
                 last = None
             known = {w["id"] for w in wins}
-            _xdotool("windowactivate", last if last in known else wins[-1]["id"])
+            _activate(last if last in known else wins[-1]["id"])
 
 
 # ---------------- Win+1..9 ----------------
@@ -212,15 +253,15 @@ def app(n):
         _launch(a["path"])
         return 0
     mine = sorted(w["id"] for w in wins)
+    visible = [w for w in wins if "HIDDEN" not in w["state"]]
     active = _active()
-    if active in mine:
+    if active in {w["id"] for w in visible}:  # minimize qilingan oyna faol hisoblanmaydi
         if len(mine) == 1:
             _xdotool("windowminimize", active)
         else:
-            _xdotool("windowactivate", next((i for i in mine if i > active), mine[0]))
+            _activate(next((i for i in mine if i > active), mine[0]))
     else:
-        visible = [w for w in wins if "HIDDEN" not in w["state"]]
-        _xdotool("windowactivate", (visible or wins)[-1]["id"])
+        _activate((visible or wins)[-1]["id"])
     return 0
 
 
@@ -333,28 +374,65 @@ def _target(wa, c, r):
 
 
 def _wmctrl_max(wid, op):
-    subprocess.run(["wmctrl", "-i", "-r", hex(wid), "-b", f"{op},maximized_vert,maximized_horz"],
-                   capture_output=True, timeout=5)
+    _try(["wmctrl", "-i", "-r", hex(wid), "-b", f"{op},maximized_vert,maximized_horz"])
+
+
+def _unmaximize(wid):
+    """Maximize'ni olib tashlaydi va oyna menejeri tugatguncha kutadi (u eski joyni kechikib qaytaradi)."""
+    _wmctrl_max(wid, "remove")
+    for _ in range(20):
+        if not (_info(wid)["state"] & {"MAXIMIZED_VERT", "MAXIMIZED_HORZ"}):
+            break
+        time.sleep(0.03)
+    else:
+        _log("unmaximize kutilganidan uzoq davom etdi")
+    time.sleep(0.08)
+
+
+def _send(wid, x, y, w, h):
+    _try(["wmctrl", "-i", "-r", hex(wid), "-e", f"0,{x},{y},{w},{h}"])
+
+
+def _settle(wid, before):
+    """Geometriya o'zgarib, barqarorlashguncha kutadi (oyna menejeri asinxron ishlaydi)."""
+    prev = None
+    for _ in range(15):
+        cur = _frame_rect(wid)
+        if cur and cur != before and cur == prev:
+            return cur
+        prev = cur
+        time.sleep(0.03)
+    return _frame_rect(wid)
 
 
 def _place(wid, rect):
     """Oynani tashqi to'rtburchak bo'yicha joylaydi; sarlavha/chegara farqini bir marta tuzatadi."""
     x, y, w, h = rect
-    _wmctrl_max(wid, "remove")
-
-    def send(a, b, c, d):
-        subprocess.run(["wmctrl", "-i", "-r", hex(wid), "-e", f"0,{a},{b},{c},{d}"], capture_output=True, timeout=5)
-
-    send(x, y, w, h)
-    time.sleep(0.05)
-    m = _frame_rect(wid)
+    _unmaximize(wid)
+    before = _frame_rect(wid)
+    _send(wid, x, y, w, h)
+    m = _settle(wid, before)
+    _log(f"  joylash: maqsad={rect} natija={m}")
     if m and m != (x, y, w, h):
-        send(x + (x - m[0]), y + (y - m[1]), w + (w - m[2]), h + (h - m[3]))
+        d = (x - m[0], y - m[1], w - m[2], h - m[3])
+        if max(abs(v) for v in d) <= 80:
+            _send(wid, x + d[0], y + d[1], w + d[2], h + d[3])
+            _log(f"  tuzatildi: natija={_settle(wid, m)}")
+        else:
+            _log("  tuzatish o'tkazildi (farq juda katta)")
 
 
 def snap(key):
     if key not in ("up", "down", "left", "right"):
         return 2
+    try:
+        return _snap(key)
+    except Exception:  # noqa: BLE001
+        _log("XATO:\n" + traceback.format_exc())
+        return 1
+
+
+def _snap(key):
     d = _state_dir()
     with open(d / "snap.lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -363,12 +441,15 @@ def snap(key):
         w = wins.get(wid)
         rect = _frame_rect(wid) if w and "HIDDEN" not in w["state"] else None
         if not rect:
+            _log(f"snap {key}: faol oyna topilmadi (faol={wid})")
             return 1
         wa = _workarea(rect[0] + rect[2] // 2, rect[1] + rect[3] // 2)
         if not wa:
+            _log("snap: ish maydoni aniqlanmadi")
             return 1
         state = classify(rect, wa, w["state"])
         new = step(state, key)
+        _log(f"snap {key}: oyna={hex(wid)} ramka={rect} ish_maydoni={wa} holat={state} -> {new}")
         sf = d / "snap.json"
         try:
             saved = {int(k): v for k, v in json.loads(sf.read_text()).items() if int(k) in wins}
@@ -382,7 +463,7 @@ def snap(key):
             _wmctrl_max(wid, "add")
         elif new == "N":
             if state == "M" and wid not in saved:
-                _wmctrl_max(wid, "remove")
+                _unmaximize(wid)
             else:
                 X, Y, W, H = wa
                 default = [X + W // 5, Y + H // 5, W * 3 // 5, H * 3 // 5]

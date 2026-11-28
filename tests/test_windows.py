@@ -44,8 +44,20 @@ if a[0] == "windowminimize":
     if "HIDDEN" not in w["state"]:
         w["state"].append("HIDDEN")
 elif a[0] == "windowactivate":
-    w["state"] = [s for s in w["state"] if s != "HIDDEN"]
+    if not os.environ.get("FAKE_NO_RESTORE"):
+        w["state"] = [s for s in w["state"] if s != "HIDDEN"]
     i = int(a[1]); db["active"] = i; db["stack"].remove(i); db["stack"].append(i)
+json.dump(db, open(P, "w"))
+'''
+WMCTRL = r'''#!/usr/bin/env python3
+import json, os, sys
+P = os.environ["FAKE_XW"]
+db = json.load(open(P))
+a = sys.argv[1:]
+if a[0] == "-i" and a[1] == "-a":
+    w = db["win"][str(int(a[2], 16))]
+    w["state"] = [s for s in w["state"] if s != "HIDDEN"]
+    db["active"] = int(a[2], 16)
 json.dump(db, open(P, "w"))
 '''
 XFCONF = r'''#!/bin/sh
@@ -74,7 +86,7 @@ def W(state=(), type_=("NORMAL",), cls=("x", "X")):
 def main():
     tmp = tempfile.mkdtemp()
     db_path = os.path.join(tmp, "xw.json")
-    for n, b in (("xprop", XPROP), ("xdotool", XDOTOOL), ("xfconf-query", XFCONF)):
+    for n, b in (("xprop", XPROP), ("xdotool", XDOTOOL), ("wmctrl", WMCTRL), ("xfconf-query", XFCONF)):
         script(os.path.join(tmp, n), b)
     os.environ.update(PATH=tmp + os.pathsep + os.environ["PATH"], FAKE_XW=db_path, XDG_RUNTIME_DIR=tmp,
                       XDG_CONFIG_HOME=tmp, XDG_DATA_HOME=os.path.join(tmp, "data"), XDG_DATA_DIRS=tmp + "/none")
@@ -140,6 +152,17 @@ def main():
     assert load()["active"] == 11
     windows.app(1)  # aylanib birinchisiga
     assert load()["active"] == 10
+    # minimize qilingan oyna "faol" bo'lib qolgan (xfwm4'da shunday bo'ladi): Win+N uni QAYTARISHI kerak
+    save({"stack": [12], "active": 12, "win": {"12": W(["HIDDEN"], cls=("thunar", "Thunar"))}})
+    windows.app(2)
+    assert not hidden(load(), 12), "minimize qilingan faol oyna qaytmadi"
+    # xdotool qaytara olmasa, wmctrl -a zaxira varianti
+    save({"stack": [12], "active": 12, "win": {"12": W(["HIDDEN"], cls=("thunar", "Thunar"))}})
+    os.environ["FAKE_NO_RESTORE"] = "1"
+    windows.app(2)
+    del os.environ["FAKE_NO_RESTORE"]
+    assert not hidden(load(), 12), "zaxira usul ishlamadi"
+    save(base)
     assert windows.app(3) == 1 and not launched
     d = load()
     del d["win"]["12"]; d["stack"].remove(12)
