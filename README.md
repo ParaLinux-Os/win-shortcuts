@@ -32,6 +32,13 @@ Win+Left/Right = yarimga yopishtirish, Win+Up = kattalashtirish/qaytarish, Win+D
 
 Win+D (wmctrl) va Win+Down (xdotool) Win+E bilan bir xil usulda ishlaydi; kerakli dastur yo'q bo'lsa `status` aytadi.
 
+## Win+D va Win+1..9 (Xfce, xdotool + x11-utils kerak)
+- **Win+D**: ko'rinib turgan hamma oyna minimize bo'ladi. Yana bossangiz **faqat oxirgi faol oyna** qaytadi
+  (maximize/tile holati saqlanadi), qolganlari minimize bo'lib qoladi.
+- **Win+1..9**: paneldagi N-launcher. Dastur ishlamasa ishga tushadi, ishlayotgan bo'lsa oynasiga o'tadi,
+  faol bo'lsa keyingi oynasiga o'tadi (bitta bo'lsa minimize). Ro'yxat: `win-shortcuts pins`.
+  O'zingiz belgilash uchun `~/.config/win-shortcuts/pins.conf` yarating (har qatorda bitta `.desktop` fayl nomi yoki yo'li).
+
 ## Yangilanish
 Ilova 6 soatda bir `releases/latest` ni tekshiradi. Yangi versiya bo'lsa dialog chiqadi; "Ha" bosilsa:
 faqat `github.com` hostlaridan HTTPS orqali yuklaydi, SHA256 ni tekshiradi, paket nomi/versiyasini reliz bilan solishtiradi,

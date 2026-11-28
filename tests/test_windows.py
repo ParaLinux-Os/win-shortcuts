@@ -1,0 +1,161 @@
+"""Win+D (almashinuvchi) va Win+1..9 mantig'i: soxta xprop/xdotool/xfconf-query bilan."""
+import json
+import os
+import stat
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+XPROP = r'''#!/usr/bin/env python3
+import json, os, sys
+db = json.load(open(os.environ["FAKE_XW"]))
+a = sys.argv[1:]
+if a[0] == "-root":
+    p = a[1]
+    if p == "_NET_CLIENT_LIST_STACKING":
+        print("_NET_CLIENT_LIST_STACKING(WINDOW): window id # " + ", ".join(hex(i) for i in db["stack"]))
+    elif p == "_NET_ACTIVE_WINDOW":
+        print("_NET_ACTIVE_WINDOW(WINDOW): window id # " + hex(db["active"]))
+    elif p == "_NET_CURRENT_DESKTOP":
+        print("_NET_CURRENT_DESKTOP(CARDINAL) = 0")
+else:
+    w = db["win"][str(int(a[1], 16))]
+    for p in a[2:]:
+        if p == "_NET_WM_STATE":
+            print("_NET_WM_STATE(ATOM) = " + ", ".join("_NET_WM_STATE_" + s for s in w["state"]))
+        elif p == "_NET_WM_WINDOW_TYPE":
+            if w["type"]:
+                print("_NET_WM_WINDOW_TYPE(ATOM) = " + ", ".join("_NET_WM_WINDOW_TYPE_" + t for t in w["type"]))
+            else:
+                print("_NET_WM_WINDOW_TYPE:  not found.")
+        elif p == "_NET_WM_DESKTOP":
+            print("_NET_WM_DESKTOP(CARDINAL) = 0")
+        elif p == "WM_CLASS":
+            print("WM_CLASS(STRING) = " + ", ".join('"%s"' % c for c in w["class"]))
+'''
+XDOTOOL = r'''#!/usr/bin/env python3
+import json, os, sys
+P = os.environ["FAKE_XW"]
+db = json.load(open(P))
+a = sys.argv[1:]
+w = db["win"][a[1]]
+if a[0] == "windowminimize":
+    if "HIDDEN" not in w["state"]:
+        w["state"].append("HIDDEN")
+elif a[0] == "windowactivate":
+    w["state"] = [s for s in w["state"] if s != "HIDDEN"]
+    i = int(a[1]); db["active"] = i; db["stack"].remove(i); db["stack"].append(i)
+json.dump(db, open(P, "w"))
+'''
+XFCONF = r'''#!/bin/sh
+# xfconf-query -c xfce4-panel -p PROP
+case "$4" in
+  /panels/panel-1/plugin-ids) printf "Value is an array with 3 items:\n\n1\n2\n3\n";;
+  /plugins/plugin-1) echo whiskermenu;;
+  /plugins/plugin-2) echo launcher;;
+  /plugins/plugin-3) echo launcher;;
+  /plugins/plugin-2/items) printf "Value is an array with 1 items:\n\nterm.desktop\n";;
+  /plugins/plugin-3/items) printf "Value is an array with 1 items:\n\nfiles.desktop\n";;
+  *) exit 1;;
+esac
+'''
+
+
+def script(path, body):
+    open(path, "w").write(body)
+    os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+
+
+def W(state=(), type_=("NORMAL",), cls=("x", "X")):
+    return {"state": list(state), "type": list(type_), "class": list(cls)}
+
+
+def main():
+    tmp = tempfile.mkdtemp()
+    db_path = os.path.join(tmp, "xw.json")
+    for n, b in (("xprop", XPROP), ("xdotool", XDOTOOL), ("xfconf-query", XFCONF)):
+        script(os.path.join(tmp, n), b)
+    os.environ.update(PATH=tmp + os.pathsep + os.environ["PATH"], FAKE_XW=db_path, XDG_RUNTIME_DIR=tmp,
+                      XDG_CONFIG_HOME=tmp, XDG_DATA_HOME=os.path.join(tmp, "data"), XDG_DATA_DIRS=tmp + "/none")
+
+    from win_shortcuts import windows
+
+    def save(d):
+        json.dump(d, open(db_path, "w"))
+
+    def load():
+        return json.load(open(db_path))
+
+    hidden = lambda d, i: "HIDDEN" in d["win"][str(i)]["state"]  # noqa: E731
+
+    # ---- Win+D ----
+    save({"stack": [1, 2, 3, 4, 5], "active": 3, "win": {
+        "1": W(["MAXIMIZED_VERT", "MAXIMIZED_HORZ"]), "2": W(), "3": W(),
+        "4": W(type_=["DOCK"]), "5": W(["SKIP_TASKBAR"])}})
+    windows.show_desktop()
+    d = load()
+    assert all(hidden(d, i) for i in (1, 2, 3)) and not hidden(d, 4) and not hidden(d, 5), "hammasi minimize bo'lmadi"
+    assert "MAXIMIZED_VERT" in d["win"]["1"]["state"]
+    windows.show_desktop()
+    d = load()
+    assert not hidden(d, 3) and hidden(d, 1) and hidden(d, 2), "faqat oxirgi oyna qaytishi kerak edi"
+    assert d["active"] == 3
+    windows.show_desktop()  # endi ko'rinadigan faqat 3 -> yana minimize
+    assert hidden(load(), 3)
+    windows.show_desktop()
+    d = load()
+    assert not hidden(d, 3) and hidden(d, 1) and "MAXIMIZED_VERT" in d["win"]["1"]["state"]
+    # oxirgi oyna yopilgan bo'lsa: eng yuqoridagi yashirin oyna qaytadi
+    windows.show_desktop()
+    d = load()
+    d["stack"].remove(3); del d["win"]["3"]
+    save(d)
+    windows.show_desktop()
+    d = load()
+    assert not hidden(d, 2) and hidden(d, 1), d
+
+    # ---- Win+1..9 ----
+    apps_dir = os.path.join(tmp, "apps")
+    os.makedirs(apps_dir)
+    term, files = os.path.join(apps_dir, "term.desktop"), os.path.join(apps_dir, "files.desktop")
+    open(term, "w").write("[Desktop Entry]\nName=Term\nName[uz]=Terminal\nExec=xfce4-terminal %U\n")
+    open(files, "w").write("[Desktop Entry]\nName=Files\nExec=env FOO=1 thunar %U\n")
+    open(os.path.join(tmp, "win-shortcuts", "pins.conf"), "w").write(f"# pins\n{term}\n{files}\n")
+    assert [a["name"] for a in windows.pins()] == ["Term", "Files"]
+
+    launched = []
+    windows._launch = launched.append
+    base = {"stack": [10, 11, 12], "active": 10, "win": {
+        "10": W(cls=("xfce4-terminal", "Xfce4-terminal")), "11": W(cls=("xfce4-terminal", "Xfce4-terminal")),
+        "12": W(["HIDDEN"], cls=("thunar", "Thunar"))}}
+    save(base)
+    windows.app(2)  # thunar yashirin -> qaytadi
+    d = load()
+    assert not hidden(d, 12) and d["active"] == 12
+    windows.app(2)  # faol va bitta -> minimize
+    assert hidden(load(), 12)
+    save(base)
+    windows.app(1)  # terminal faol, ikkita oyna -> keyingisiga
+    assert load()["active"] == 11
+    windows.app(1)  # aylanib birinchisiga
+    assert load()["active"] == 10
+    assert windows.app(3) == 1 and not launched
+    d = load()
+    del d["win"]["12"]; d["stack"].remove(12)
+    save(d)
+    windows.app(2)  # ishlamayapti -> ishga tushadi
+    assert launched == [files], launched
+
+    # pins.conf yo'q bo'lsa panel launcherlaridan
+    os.remove(os.path.join(tmp, "win-shortcuts", "pins.conf"))
+    for pid, name, exe in ((2, "term", "xfce4-terminal"), (3, "files", "thunar")):
+        d_ = os.path.join(tmp, "xfce4", "panel", f"launcher-{pid}")
+        os.makedirs(d_)
+        open(os.path.join(d_, f"{name}.desktop"), "w").write(f"[Desktop Entry]\nName={name.title()}\nExec={exe}\n")
+    assert [a["name"] for a in windows.pins()] == ["Term", "Files"]
+    print("windows testlari o'tdi")
+
+
+if __name__ == "__main__":
+    main()

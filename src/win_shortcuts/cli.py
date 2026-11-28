@@ -2,7 +2,7 @@ import sys
 
 from . import __version__
 
-USAGE = "foydalanish: win-shortcuts [run|apply|restore|status|terminal [ctrl-c]|check-update|version]"
+USAGE = "foydalanish: win-shortcuts [run|apply|restore|status|pins|terminal [ctrl-c]|check-update|version]"
 
 
 def main(argv=None):
@@ -29,8 +29,17 @@ def main(argv=None):
         from . import shortcuts
         print("\n".join(shortcuts.status()))
     elif cmd == "show-desktop":
-        from . import xfce
-        xfce.show_desktop()
+        from . import windows
+        windows.show_desktop()
+    elif cmd == "app":
+        from . import windows
+        if len(argv) != 2 or not argv[1].isdigit():
+            print(USAGE, file=sys.stderr)
+            return 2
+        return windows.app(int(argv[1]))
+    elif cmd == "pins":
+        from . import windows
+        print("\n".join(f"{i}: {a['name']} ({a['path']})" for i, a in enumerate(windows.pins(), 1)) or "yo'q")
     elif cmd == "minimize":
         from . import xfce
         xfce.minimize()

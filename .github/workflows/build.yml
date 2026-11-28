@@ -33,6 +33,7 @@ jobs:
           python3 tests/test_logic.py
           python3 tests/test_xfce.py
           python3 tests/test_rootinstall.py
+          python3 tests/test_windows.py
 
       - name: .deb build
         run: scripts/build_deb.sh "${{ steps.v.outputs.version }}"

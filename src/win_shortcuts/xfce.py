@@ -57,16 +57,19 @@ def _plan():
     notes = []
     wm = dict(WM)
     cmds = {}
-    if shutil.which("wmctrl"):
+    have_x = bool(shutil.which("xdotool") and shutil.which("xprop"))
+    if have_x:
         cmds["<Super>d"] = "win-shortcuts show-desktop"
         wm.pop("<Super>d")
+        for n in range(1, 10):
+            cmds[f"<Super>{n}"] = f"win-shortcuts app {n}"
     else:
-        notes.append("wmctrl yo'q: Win+D oyna menejeri orqali ishlaydi, ishonchsizroq (sudo apt install wmctrl)")
+        notes.append("Win+D va Win+1..9 uchun xdotool va xprop kerak (sudo apt install xdotool x11-utils)")
     if shutil.which("xdotool"):
         cmds["<Super>Down"] = "win-shortcuts minimize"
         wm.pop("<Super>Down")
     else:
-        notes.append("xdotool yo'q: Win+Down minimize qilmasligi mumkin (sudo apt install xdotool)")
+        notes.append("Win+Down uchun xdotool kerak (sudo apt install xdotool)")
     for accel, variants in CMDS:
         cmd = next((c for c in variants if shutil.which(c.split()[0])), None)
         if cmd:
@@ -79,12 +82,6 @@ def _plan():
     else:
         notes.append("xcape yoki whiskermenu yo'q: Win menyuni bosilishi bilan ochaveradi (sudo apt install xcape)")
     return wm, cmds, menu_fix, notes
-
-
-def show_desktop():
-    out = subprocess.run(["wmctrl", "-m"], capture_output=True, text=True, timeout=5).stdout.lower()
-    on = "showing the desktop: on" in out
-    subprocess.run(["wmctrl", "-k", "off" if on else "on"], timeout=5)
 
 
 def minimize():
@@ -106,6 +103,15 @@ def status():
         r = subprocess.run(["pgrep", "-u", str(os.getuid()), "-f", XCAPE_PATTERN], capture_output=True)
         out.append(("OK   " if r.returncode == 0 else "YOQ  ") + "xcape ishlayapti (Win qo'yib yuborilganda menyu)")
         out.append(("OK   " if "/commands/custom/Super_L" not in state else "YOQ  ") + "eski Super_L bog'lamasi olib tashlangan")
+    try:
+        from . import windows
+        apps = windows.pins()
+    except Exception:  # noqa: BLE001
+        apps = []
+    if apps:
+        out += [f"Win+{i} -> {a['name']}" for i, a in enumerate(apps, 1)]
+    elif any(k.startswith("<Super>1") for k in cmds):
+        out.append("Win+1..9: panelda launcher topilmadi (~/.config/win-shortcuts/pins.conf yarating)")
     out += ["-- " + n for n in notes]
     return out
 

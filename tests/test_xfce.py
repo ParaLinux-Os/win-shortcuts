@@ -71,7 +71,7 @@ def main():
         open(p, "w").write(body)
     for name in ("thunar", "xflock4", "xfce4-appfinder", "xfce4-display-settings", "xfce4-settings-manager",
                  "xfce4-screenshooter", "xfce4-taskmanager", "xfce4-popup-whiskermenu", "copyq", "xcape", "pkill",
-                 "wmctrl", "xdotool"):
+                 "xprop", "xdotool"):
         open(os.path.join(tmp, name), "w").write("#!/bin/sh\nexit 0\n")
     for name in os.listdir(tmp):
         p = os.path.join(tmp, name)
@@ -89,6 +89,7 @@ def main():
         assert d["/xfwm4/custom/<Super>Left"] == "tile_left_key"
         assert d["/commands/custom/<Super>Down"] == "win-shortcuts minimize"
         assert d["/commands/custom/<Super>d"] == "win-shortcuts show-desktop"
+        assert d["/commands/custom/<Super>1"] == "win-shortcuts app 1" and d["/commands/custom/<Super>9"] == "win-shortcuts app 9"
         assert "/xfwm4/custom/<Super>d" not in d and "/xfwm4/custom/<Super>Down" not in d
         assert d["/xfwm4/custom/<Super><Control>Left"] == "left_workspace_key"
         assert "/xfwm4/custom/<Control><Super>Left" not in d, "to'qnashuv olib tashlanmadi"
@@ -107,7 +108,7 @@ def main():
 
     run(db, START, check1)
     run(db, START_DEFAULT_ONLY, check2)
-    for name in ("wmctrl", "xdotool"):
+    for name in ("xprop", "xdotool"):
         os.unlink(os.path.join(tmp, name))
     run(db, START, check3)
 
@@ -115,7 +116,7 @@ def main():
     from win_shortcuts import shortcuts
     json.dump(START, open(db, "w"))
     rep = "\n".join(shortcuts.status())
-    assert "YOQ" in rep and "wmctrl yo'q" in rep, rep
+    assert "YOQ" in rep and "sudo apt install xdotool" in rep, rep
 
     # terminal
     from win_shortcuts import terminal
