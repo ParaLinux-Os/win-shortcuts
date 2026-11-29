@@ -97,6 +97,8 @@ def main():
                       XDG_CONFIG_HOME=tmp, XDG_DATA_HOME=os.path.join(tmp, "data"), XDG_DATA_DIRS=tmp + "/none")
 
     from win_shortcuts import windows
+    windows.time.sleep = lambda *_: None  # sinov tezroq bo'lsin
+    windows.LEARN_TRIES = 1
 
     def save(d):
         json.dump(d, open(db_path, "w"))
@@ -156,7 +158,8 @@ def main():
     windows.app(1)  # terminal faol (ikki oyna) -> faqat faol oyna minimize, boshqasi tegilmaydi
     d = load()
     assert hidden(d, 10) and not hidden(d, 11), d
-    windows.app(1)  # 11 ochiq, lekin faol emas -> oldinga chiqadi
+    d = load(); d["win"]["14"] = W(cls=("gimp", "Gimp")); d["stack"].append(14); d["active"] = 14; save(d)
+    windows.app(1)  # 11 ochiq, lekin boshqa oyna oldida -> oldinga chiqadi (minimize emas)
     d = load()
     assert not hidden(d, 11) and d["active"] == 11
     windows.app(1)  # 11 faol -> minimize
@@ -219,6 +222,52 @@ def main():
         os.makedirs(d_)
         open(os.path.join(d_, f"{name}.desktop"), "w").write(f"[Desktop Entry]\nName={name.title()}\nExec={exe}\n")
     assert [a["name"] for a in windows.pins()] == ["Term", "Files"]
+    # fokus qabul qilmaydigan oyna (xclock kabi): faol emas, lekin eng yuqorida -> minimize bo'ladi
+    save({"stack": [12], "active": 0, "win": {"12": W(cls=("thunar", "Thunar"))}})
+    windows.app(2)
+    assert hidden(load(), 12), "fokussiz yuqoridagi oyna minimize bo'lmadi"
+
+    # ---- nom moslashtirish ----
+    nm = windows._name_match
+    assert nm("telegramdesktop", "telegramdesktop") and nm("libreoffice", "libreofficewriter")
+    assert nm("chrome", "googlechromestable") and nm("xterm", "uxterm")
+    assert not nm("firefox", "thunar") and not nm("term", "xfce4terminal")
+    assert windows._exec_keys(["sh", "-c", "env FOO=1 xeyes --x"]) == ["xeyes"]
+    assert windows._exec_keys(["/usr/bin/xlogo", "%u"]) == ["xlogo"]
+
+    # ---- taskbar tartibi: pin'lar, keyin ishlab turgan boshqa dasturlar (ochilish tartibida) ----
+    pf = os.path.join(tmp, "win-shortcuts", "pins.conf")
+    open(pf, "w").write(f"{term}\n{files}\n")
+    save({"stack": [10, 31], "not_in_stack": [30], "active": 31, "win": {
+        "30": W(["HIDDEN"], cls=("gimp", "Gimp")), "31": W(cls=("vlc", "vlc")), "10": W(cls=("xfce4-terminal", "x"))}})
+    rep = windows.slot_report()
+    assert [l.split(" - ")[0] for l in rep] == ["1: Term (pin)", "2: Files (pin)", "3: Gimp", "4: vlc"], rep
+    launched.clear()
+    windows.app(3)  # mahkamlanmagan, lekin minimize qilingan oyna -> qaytadi
+    assert not hidden(load(), 30)
+    d = load(); d["active"] = 31; save(d)
+    windows.app(4)  # faol -> minimize
+    assert hidden(load(), 31)
+    windows.app(2)  # Files yopiq pin -> ochadi
+    assert launched == [files]
+    assert windows.app(9) == 1
+
+    # ---- o'rganish: Exec nomi oyna sinfiga mos kelmasa ham (wrapper), Win+N bilan ochilgach topiladi ----
+    wrap = os.path.join(apps_dir, "myclock.desktop")
+    open(wrap, "w").write("[Desktop Entry]\nName=My Clock\nExec=/opt/bin/myclock-wrapper\n")
+    open(pf, "w").write(wrap + "\n")
+    save({"stack": [], "active": 0, "win": {}})
+
+    def fake_launch(path):  # dastur ochildi: yangi oyna paydo bo'ldi
+        d = load(); d["win"]["20"] = W(cls=("xclock", "XClock")); d["stack"].append(20); d["active"] = 20; save(d)
+    windows._launch = fake_launch
+    windows.app(1)  # yopiq -> ochadi va sinfni eslab qoladi
+    assert "xclock" in windows._load_learned()[wrap], windows._load_learned()
+    d = load(); d["win"]["20"]["state"] = ["HIDDEN"]; d["stack"].remove(20); d["not_in_stack"] = [20]; d["active"] = 0; save(d)
+    windows._launch = launched.append
+    n = len(launched)
+    windows.app(1)  # minimize -> o'rganilgan sinf bo'yicha topilib, QAYTADI (yangi nusxa EMAS)
+    assert not hidden(load(), 20) and len(launched) == n, "o'rganilgan moslik ishlamadi"
     print("windows testlari o'tdi")
 
 

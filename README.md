@@ -35,15 +35,12 @@ Win+D (wmctrl) va Win+Down (xdotool) Win+E bilan bir xil usulda ishlaydi; kerakl
 ## Win+D va Win+1..9 (Xfce, xdotool + x11-utils kerak)
 - **Win+D**: ko'rinib turgan hamma oyna minimize bo'ladi. Yana bossangiz **faqat oxirgi faol oyna** qaytadi
   (maximize/tile holati saqlanadi), qolganlari minimize bo'lib qoladi.
-- **Win+1..9**: paneldagi N-launcher. Dastur ishlamasa ishga tushadi; oynasi faol bo'lsa minimize bo'ladi;
-  minimize bo'lsa oldingi holatida (maximize/yopishtirilgan) qaytadi; ochiq lekin orqada bo'lsa oldinga chiqadi. Ro'yxat: `win-shortcuts pins`.
-  O'zingiz belgilash uchun `~/.config/win-shortcuts/pins.conf` yarating (har qatorda bitta `.desktop` fayl nomi yoki yo'li).
-
-## Win+strelkalar (snap, wmctrl + xdotool + x11-utils kerak)
-- **Win+Up**: tepa yarmi -> maximize. **Win+Down**: past yarmi -> minimize.
-- Tepa/past yarmida **Win+Left/Right** = chorak ekran (masalan yuqori-chap).
-- Teskari tugma bir qadam orqaga qaytaradi; oddiy holatga qaytganda asl joy/o'lcham tiklanadi.
-- Chap/o'ng yarimda Win+Up/Down = chorak. Maximize'dan Win+Down = oddiy holat, Win+Left/Right = yarim.
+- **Win+1..9** = taskbar'ning N-elementi (Windows kabi): avval panelga mahkamlangan launcherlar, keyin ishlab turgan
+  boshqa dasturlar (oyna ochilish tartibida). Element yopiq bo'lsa ochadi; ochiq va joriy bo'lsa minimize qiladi;
+  minimize bo'lsa oldingi holatida qaytaradi; ochiq lekin orqada bo'lsa oldinga chiqaradi.
+  Ro'yxat: `win-shortcuts pins`. Mahkamlanganlarni qo'lda belgilash: `~/.config/win-shortcuts/pins.conf`
+  (har qatorda bitta `.desktop` fayl). Oyna dasturga Exec nomi, oyna sinfi, jarayon nomi yoki Win+N bilan
+  ochilganda o'rganilgan sinf bo'yicha moslanadi.
 
 ## Yangilanish
 Ilova 6 soatda bir `releases/latest` ni tekshiradi. Yangi versiya bo'lsa dialog chiqadi; "Ha" bosilsa:

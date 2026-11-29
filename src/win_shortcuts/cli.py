@@ -45,7 +45,10 @@ def main(argv=None):
         print(windows.read_log() or "log bo'sh")
     elif cmd == "pins":
         from . import windows
-        print("\n".join(f"{i}: {a['name']} ({a['path']}) kalitlar={a['keys']}" for i, a in enumerate(windows.pins(), 1)) or "yo'q")
+        print("Win+raqam elementlari (taskbar tartibi):")
+        print("\n".join(windows.slot_report()) or "yo'q")
+        print("\nmahkamlangan dasturlar va ularning kalitlari:")
+        print("\n".join(f"  {i}: {a['name']} kalitlar={a['keys']}" for i, a in enumerate(windows.pins(), 1)) or "  yo'q")
     elif cmd == "minimize":
         from . import xfce
         xfce.minimize()

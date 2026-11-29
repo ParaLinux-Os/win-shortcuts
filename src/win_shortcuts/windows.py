@@ -94,8 +94,8 @@ def _xdotool(action, wid):
 
 
 def _info(wid):
-    w = {"id": wid, "state": set(), "types": set(), "desktop": None, "classes": []}
-    out = _run(["xprop", "-id", hex(wid), "_NET_WM_STATE", "_NET_WM_WINDOW_TYPE", "_NET_WM_DESKTOP", "WM_CLASS"])
+    w = {"id": wid, "state": set(), "types": set(), "desktop": None, "classes": [], "pid": None, "order": 10 ** 6}
+    out = _run(["xprop", "-id", hex(wid), "_NET_WM_STATE", "_NET_WM_WINDOW_TYPE", "_NET_WM_DESKTOP", "WM_CLASS", "_NET_WM_PID"])
     for line in out.splitlines():
         if line.startswith("_NET_WM_STATE("):
             w["state"] = set(re.findall(r"_NET_WM_STATE_(\w+)", line))
@@ -106,6 +106,9 @@ def _info(wid):
             w["desktop"] = int(m.group(1)) if m else None
         elif line.startswith("WM_CLASS("):
             w["classes"] = re.findall(r'"([^"]*)"', line)
+        elif line.startswith("_NET_WM_PID("):
+            m = re.search(r"=\s*(\d+)", line)
+            w["pid"] = int(m.group(1)) if m else None
     return w
 
 
@@ -114,10 +117,16 @@ def _eligible(w):
 
 
 def _windows():
-    """Oddiy oynalar, stack tartibida (pastdan tepaga)."""
+    """Oddiy oynalar. w["order"] = ochilish tartibi (taskbar tartibi), minimize qilinganlar ham kiradi."""
     stack = _hex_ids(_run(["xprop", "-root", "_NET_CLIENT_LIST_STACKING"]))
-    extra = [i for i in _hex_ids(_run(["xprop", "-root", "_NET_CLIENT_LIST"])) if i not in stack]
-    wins = [_info(i) for i in extra + stack]  # stack'da yo'qlari (minimize) pastda
+    client = _hex_ids(_run(["xprop", "-root", "_NET_CLIENT_LIST"]))
+    extra = [i for i in client if i not in stack]  # xfwm4 minimize qilingan oynalarni stack'ga kiritmaydi
+    order = {wid: i for i, wid in enumerate(client)}
+    wins = []
+    for i in extra + stack:
+        w = _info(i)
+        w["order"] = order.get(i, 10 ** 6 + i)
+        wins.append(w)
     return [w for w in wins if _eligible(w)]
 
 
@@ -199,7 +208,13 @@ def _exec_keys(parts):
     if exe == "flatpak" and "run" in rest:
         args = [a for a in rest[rest.index("run") + 1:] if not a.startswith(("-", "@", "%"))]
         return [args[0].lower(), args[0].lower().rsplit(".", 1)[-1]] if args else []
-    if exe in ("sh", "bash", "env", "xdg-open", "gtk-launch", "snap", "sudo", "pkexec"):
+    if exe in ("sh", "bash", "dash") and "-c" in rest and rest.index("-c") + 1 < len(rest):
+        try:
+            inner = [p for p in shlex.split(rest[rest.index("-c") + 1]) if p != "env" and not re.match(r"^[A-Za-z_]+=", p)]
+        except ValueError:
+            return []
+        return _exec_keys(inner) if inner and os.path.basename(inner[0]).lower() not in ("sh", "bash", "dash") else []
+    if exe in ("sh", "bash", "dash", "env", "xdg-open", "gtk-launch", "snap", "sudo", "pkexec"):
         return []
     return [exe]
 
@@ -277,48 +292,169 @@ def pins():
     return [a for a in (_load_app(p) for p in paths) if a][:9]
 
 
-def _matches(w, keys):
-    for c in (x.lower() for x in w["classes"]):
-        for k in keys:
-            if c == k or (min(len(c), len(k)) >= 4 and (c.startswith(k) or k.startswith(c))):
-                return True
-    return False
+def _norm(text):
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def _name_match(a, b):
+    """'telegram-desktop' ~ 'TelegramDesktop', 'libreoffice' ~ 'libreoffice-writer', 'chrome' ~ 'google-chrome-stable'."""
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    short, long_ = sorted((a, b), key=len)
+    return (len(short) >= 4 and long_.startswith(short)) or (len(short) >= 5 and short in long_)
+
+
+_INTERP = re.compile(r"^(python[0-9.]*|sh|bash|dash|node|nodejs|perl|ruby|java)$")
+
+
+def _proc_names(pid):
+    """Oynaga tegishli jarayonning dastur nomlari (exe, argv[0], interpretator bo'lsa skript nomi)."""
+    if not pid:
+        return set()
+    try:
+        exe = os.path.basename(os.readlink(f"/proc/{pid}/exe"))
+        argv = [a.decode("utf-8", "ignore") for a in Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0") if a]
+    except OSError:
+        return set()
+    cands = [exe] + argv[:1]
+    if argv and _INTERP.match(os.path.basename(argv[0])):
+        cands += [a for a in argv[1:] if not a.startswith("-")][:1]
+    return {_norm(os.path.basename(c)) for c in cands if c}
+
+
+LEARN_TRIES = 40
+
+
+def _load_learned():
+    try:
+        d = json.loads((sc.CONF_DIR / "learned.json").read_text())
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_learned(d):
+    sc.CONF_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    tmp = sc.CONF_DIR / "learned.json.tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(d, f)
+    os.replace(tmp, sc.CONF_DIR / "learned.json")
+
+
+def _matches(w, app, learned):
+    keys = {_norm(k) for k in app["keys"] if _norm(k)}
+    classes = {_norm(c) for c in w["classes"] if _norm(c)}
+    if any(_name_match(c, k) for c in classes for k in keys):
+        return True
+    if classes & set(learned.get(app["path"], [])):
+        return True  # shu dastur Win+N bilan ochilganda paydo bo'lgan oynalar
+    return any(_name_match(p, k) for p in _proc_names(w.get("pid")) for k in keys)
+
+
+def _slots():
+    """Taskbar tartibi: avval mahkamlangan (pin) dasturlar, keyin ishlab turgan boshqa dasturlar (ochilish tartibida)."""
+    learned = _load_learned()
+    wins = _windows()
+    groups = [{"app": a, "name": a["name"], "wins": [w for w in wins if _matches(w, a, learned)]} for a in pins()]
+    used = {w["id"] for g in groups for w in g["wins"]}
+    extra = {}
+    for w in sorted((w for w in wins if w["id"] not in used), key=lambda w: w["order"]):
+        cls = w["classes"][-1] if w["classes"] else hex(w["id"])
+        extra.setdefault(_norm(cls) or hex(w["id"]), {"app": None, "name": cls, "wins": []})["wins"].append(w)
+    visible = [w["id"] for w in wins if "HIDDEN" not in w["state"]]
+    top = visible[-1] if visible else None  # stack tartibida eng yuqoridagi ochiq oyna
+    return (groups + list(extra.values()))[:9], learned, top
+
+
+def slot_report():
+    lines = []
+    slots, _, _ = _slots()
+    for i, g in enumerate(slots, 1):
+        tag = " (pin)" if g["app"] else ""
+        if g["wins"]:
+            st = ", ".join("minimize" if "HIDDEN" in w["state"] else "ochiq" for w in g["wins"])
+            lines.append(f"{i}: {g['name']}{tag} - {len(g['wins'])} oyna [{st}]")
+        else:
+            lines.append(f"{i}: {g['name']}{tag} - yopiq (Win+{i} ochadi)")
+    return lines
 
 
 def _launch(path):
-    import gi
-    from gi.repository import Gio
-    info = Gio.DesktopAppInfo.new_from_filename(path)
-    if info is None:
+    """Dasturni ishga tushiradi: avval GLib orqali, bo'lmasa .desktop dagi Exec buyrug'i bilan."""
+    try:
+        import gi
+        from gi.repository import Gio
+        info = Gio.DesktopAppInfo.new_from_filename(path)
+        if info is not None and info.launch([], None):
+            return
+    except Exception:  # noqa: BLE001
+        pass
+    cp = configparser.RawConfigParser(strict=False, delimiters=("=",))
+    cp.optionxform = str
+    cp.read(path, encoding="utf-8")
+    exec_ = cp.get("Desktop Entry", "Exec", fallback="")
+    parts = [p for p in shlex.split(exec_) if not re.fullmatch(r"%[fFuUdDnNickvm]", p)]
+    if not parts:
         raise RuntimeError(f"ishga tushirib bo'lmadi: {path}")
-    info.launch([], None)
+    _log(f"  GLib ishlamadi, to'g'ridan-to'g'ri: {parts}")
+    subprocess.Popen(parts, start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def app(n):
-    """Win+N: ishlamasa ochadi; ochiq va faol bo'lsa minimize; minimize bo'lsa oldingi holatida qaytaradi."""
-    apps = pins()
-    if not 1 <= n <= len(apps):
-        _log(f"app {n}: bunday raqamda dastur yo'q (pinlar: {[a['name'] for a in apps]})")
-        return 1
-    a = apps[n - 1]
-    all_wins = _windows()
-    wins = [w for w in all_wins if _matches(w, a["keys"])]
-    active = _active()
-    _log(f"app {n}: {a['name']} kalitlar={a['keys']} faol={hex(active) if active else None} mos_oynalar="
-         + str([(hex(w['id']), w['classes'], sorted(w['state'])) for w in wins]))
-    if not wins:
-        _log("  mos oyna yo'q, ishga tushiriladi; barcha oynalar: " + str([w["classes"] for w in all_wins]))
-        _launch(a["path"])
-        return 0
+def _learn(app, before):
+    """Dastur ochilgach paydo bo'lgan oyna sinflarini eslab qolamiz: keyingi safar Exec nomidan qat'i nazar topiladi."""
+    for _ in range(LEARN_TRIES):
+        time.sleep(0.25)
+        new = [w for w in _windows() if w["id"] not in before]
+        classes = sorted({_norm(c) for w in new for c in w["classes"] if len(_norm(c)) >= 3})
+        if classes:
+            learned = _load_learned()
+            learned[app["path"]] = sorted(set(learned.get(app["path"], [])) | set(classes))
+            _save_learned(learned)
+            _log(f"  eslab qolindi: {app['name']} -> {classes}")
+            return
+
+
+def _toggle(wins, top=None):
     visible = [w for w in wins if "HIDDEN" not in w["state"]]
-    if active in {w["id"] for w in visible}:
-        _log(f"  faol oyna {hex(active)} minimize qilinadi")
-        _xdotool("windowminimize", active)
+    ids = {w["id"] for w in visible}
+    active = _active()
+    # "joriy" oyna: faol oyna yoki (fokus qabul qilmaydigan vidjetlar uchun) eng yuqoridagi ochiq oyna
+    current = active if active in ids else (top if top in ids else None)
+    if current is not None:
+        _log(f"  joriy oyna {hex(current)} minimize qilinadi")
+        _xdotool("windowminimize", current)
     elif visible:
         _activate(visible[-1]["id"])  # ochiq, lekin orqada: oldinga chiqaramiz
     else:
         _activate(wins[-1]["id"])  # hammasi minimize: eng so'nggisini qaytaramiz
-    return 0
+
+
+def app(n):
+    """Win+N = taskbar'ning N-elementi: yopiq bo'lsa ochadi, ochiq+faol bo'lsa minimize, minimize bo'lsa qaytaradi."""
+    with open(_state_dir() / f"app{n}.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            _log(f"app {n}: oldingi bosish hali bajarilmoqda, o'tkazildi")
+            return 0
+        slots, _, top = _slots()
+        if not 1 <= n <= len(slots):
+            _log(f"app {n}: bunday raqamda element yo'q ({len(slots)} ta element bor)")
+            return 1
+        g = slots[n - 1]
+        _log(f"app {n}: {g['name']}{' (pin)' if g['app'] else ''} faol={_active() and hex(_active())} oynalar="
+             + str([(hex(w['id']), w['classes'], sorted(w['state'])) for w in g["wins"]]))
+        if g["wins"]:
+            _toggle(g["wins"], top)
+        elif g["app"]:
+            before = {w["id"] for w in _windows()}
+            _log("  yopiq: ishga tushiriladi")
+            _launch(g["app"]["path"])
+            _learn(g["app"], before)
+        return 0
 
 
 # ---------------- Win+strelkalar: snap holat mashinasi ----------------

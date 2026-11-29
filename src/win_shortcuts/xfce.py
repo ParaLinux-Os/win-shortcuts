@@ -111,13 +111,10 @@ def status():
         out.append(("OK   " if "/commands/custom/Super_L" not in state else "YOQ  ") + "eski Super_L bog'lamasi olib tashlangan")
     try:
         from . import windows
-        apps = windows.pins()
+        lines = windows.slot_report()
     except Exception:  # noqa: BLE001
-        apps = []
-    if apps:
-        out += [f"Win+{i} -> {a['name']}" for i, a in enumerate(apps, 1)]
-    elif any(k.startswith("<Super>1") for k in cmds):
-        out.append("Win+1..9: panelda launcher topilmadi (~/.config/win-shortcuts/pins.conf yarating)")
+        lines = []
+    out += ["Win+" + line for line in lines]
     out += ["-- " + n for n in notes]
     return out
 
