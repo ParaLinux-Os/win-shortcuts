@@ -193,6 +193,25 @@ def main():
     windows.app(2)  # ishlamayapti -> ishga tushadi
     assert launched == [files], launched
 
+    # exo-open / flatpak uslubidagi launcherlar (Xfce standart panel launcherlari) oynaga mos kelishi kerak
+    exo = os.path.join(apps_dir, "exo-term.desktop")
+    open(exo, "w").write("[Desktop Entry]\nName=Terminal Emulator\nExec=exo-open --launch TerminalEmulator %u\n")
+    keys = windows._load_app(exo)["keys"]
+    assert "xfce4-terminal" in keys and "exo-open" not in keys, keys
+    fp = os.path.join(apps_dir, "ff.desktop")
+    open(fp, "w").write("[Desktop Entry]\nName=Firefox\nExec=flatpak run --branch=stable org.mozilla.firefox @@u %u @@\n")
+    assert "org.mozilla.firefox" in windows._load_app(fp)["keys"] and "firefox" in windows._load_app(fp)["keys"]
+    os.makedirs(os.path.join(tmp, "xfce4"), exist_ok=True)
+    open(os.path.join(tmp, "xfce4", "helpers.rc"), "w").write("TerminalEmulator=alacritty\n")
+    assert windows._load_app(exo)["keys"][0] == "alacritty"
+    os.remove(os.path.join(tmp, "xfce4", "helpers.rc"))
+    open(os.path.join(tmp, "win-shortcuts", "pins.conf"), "w").write(exo + "\n")
+    n = len(launched)
+    save({"stack": [13], "not_in_stack": [13], "active": 0,
+          "win": {"13": W(["HIDDEN"], cls=("xfce4-terminal", "Xfce4-terminal"))}})
+    windows.app(1)  # exo-open launcher + minimize qilingan terminal -> yangi nusxa EMAS, qaytarish
+    assert not hidden(load(), 13) and len(launched) == n, "exo-open launcher oynani topa olmadi"
+
     # pins.conf yo'q bo'lsa panel launcherlaridan
     os.remove(os.path.join(tmp, "win-shortcuts", "pins.conf"))
     for pid, name, exe in ((2, "term", "xfce4-terminal"), (3, "files", "thunar")):

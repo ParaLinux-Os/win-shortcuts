@@ -164,6 +164,46 @@ def _config_home():
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
 
 
+# Xfce "afzal dasturlar" (exo-open --launch <Toifa>) uchun oyna sinflari
+CATEGORIES = {
+    "terminalemulator": ["xfce4-terminal", "gnome-terminal", "gnome-terminal-server", "mate-terminal", "konsole", "xterm",
+                         "uxterm", "terminator", "tilix", "alacritty", "kitty", "lxterminal", "urxvt", "wezterm", "foot"],
+    "filemanager": ["thunar", "pcmanfm", "pcmanfm-qt", "nemo", "nautilus", "dolphin", "caja", "spacefm", "krusader"],
+    "webbrowser": ["firefox", "navigator", "chromium", "google-chrome", "chrome", "brave-browser", "vivaldi", "opera",
+                   "epiphany", "midori", "librewolf", "floorp", "microsoft-edge"],
+    "mailreader": ["thunderbird", "evolution", "claws-mail", "geary", "kmail"],
+}
+
+
+def _helpers_rc(category):
+    """~/.config/xfce4/helpers.rc dagi tanlangan afzal dastur (masalan TerminalEmulator=alacritty)."""
+    try:
+        for line in (_config_home() / "xfce4" / "helpers.rc").read_text().splitlines():
+            k, _, v = line.partition("=")
+            if k.strip().lower() == category and v.strip():
+                return [os.path.basename(v.strip()).lower()]
+    except OSError:
+        pass
+    return []
+
+
+def _exec_keys(parts):
+    if not parts:
+        return []
+    exe, rest = os.path.basename(parts[0]).lower(), parts[1:]
+    if exe == "exo-open":
+        cat = ""
+        if "--launch" in rest and rest.index("--launch") + 1 < len(rest):
+            cat = rest[rest.index("--launch") + 1].lower()
+        return _helpers_rc(cat) + CATEGORIES.get(cat, [])
+    if exe == "flatpak" and "run" in rest:
+        args = [a for a in rest[rest.index("run") + 1:] if not a.startswith(("-", "@", "%"))]
+        return [args[0].lower(), args[0].lower().rsplit(".", 1)[-1]] if args else []
+    if exe in ("sh", "bash", "env", "xdg-open", "gtk-launch", "snap", "sudo", "pkexec"):
+        return []
+    return [exe]
+
+
 def _load_app(path):
     cp = configparser.RawConfigParser(strict=False, delimiters=("=",))
     cp.optionxform = str
@@ -181,8 +221,11 @@ def _load_app(path):
         parts = [p for p in shlex.split(s.get("Exec", "")) if p != "env" and not re.match(r"^[A-Za-z_]+=", p)]
     except ValueError:
         parts = []
-    if parts:
-        keys.append(os.path.basename(parts[0]).lower())
+    keys += _exec_keys(parts)
+    icon = s.get("Icon", "").lower()
+    for extra in (Path(path).stem.lower(), icon):
+        if len(extra) >= 4 and not extra.startswith("/") and extra not in keys:
+            keys.append(extra)
     return {"name": s.get("Name") or Path(path).stem, "path": str(path), "keys": keys}
 
 
@@ -344,15 +387,22 @@ def _workarea(cx, cy):
 
 
 def _frame_rect(wid):
-    """Oynaning tashqi (sarlavha bilan) to'rtburchagi."""
-    out = _run(["xwininfo", "-id", hex(wid), "-frame"])
+    """Oynaning tashqi (sarlavha va chegara bilan) to'rtburchagi.
+
+    Diqqat: `xwininfo -id` har doim MIJOZ maydonini beradi (-frame faqat sichqoncha bilan tanlashga ta'sir qiladi),
+    shuning uchun ramka qalinligi _NET_FRAME_EXTENTS dan qo'shiladi.
+    """
+    out = _run(["xwininfo", "-id", hex(wid)])
     vals = []
     for pat in ("Absolute upper-left X:", "Absolute upper-left Y:", "Width:", "Height:"):
         m = re.search(re.escape(pat) + r"\s*(-?\d+)", out)
         if not m:
             return None
         vals.append(int(m.group(1)))
-    return tuple(vals)
+    ext = [int(n) for n in re.findall(r"\d+", _run(["xprop", "-id", hex(wid), "_NET_FRAME_EXTENTS"]).split("=", 1)[-1])]
+    left, right, top, bottom = ext[:4] if len(ext) >= 4 else (0, 0, 0, 0)
+    x, y, w, h = vals
+    return (x - left, y - top, w + left + right, h + top + bottom)
 
 
 def classify(rect, wa, flags):

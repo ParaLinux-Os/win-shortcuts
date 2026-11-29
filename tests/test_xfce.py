@@ -77,8 +77,10 @@ def main():
         p = os.path.join(tmp, name)
         os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
     db = os.path.join(tmp, "xdb.json")
-    os.environ.update(XDG_CURRENT_DESKTOP="XFCE", FAKE_XDB=db, XDG_CONFIG_HOME=tmp,
-                      PATH=tmp + os.pathsep + os.environ["PATH"])
+    import shutil
+    for tool in ("python3", "pgrep"):  # sistema xprop/xdotool'lari sinovga aralashmasligi uchun PATH faqat tmp
+        os.symlink(shutil.which(tool), os.path.join(tmp, tool))
+    os.environ.update(XDG_CURRENT_DESKTOP="XFCE", FAKE_XDB=db, XDG_CONFIG_HOME=tmp, PATH=tmp)
 
     def check1(d):
         assert d["/commands/custom/<Super>l"] == "xflock4"

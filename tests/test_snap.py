@@ -37,6 +37,8 @@ else:
             print("_NET_WM_WINDOW_TYPE(ATOM) = _NET_WM_WINDOW_TYPE_NORMAL")
         elif p == "_NET_WM_DESKTOP":
             print("_NET_WM_DESKTOP(CARDINAL) = 0")
+        elif p == "_NET_FRAME_EXTENTS":
+            print("_NET_FRAME_EXTENTS(CARDINAL) = 2, 2, 24, 2")
         elif p == "WM_CLASS":
             print('WM_CLASS(STRING) = "app", "App"')
 '''
@@ -54,8 +56,10 @@ if w.get("pend"):
             w["cw"] -= w["cw"] % ix; w["ch"] -= w["ch"] % iy
     out = dict(w)
     json.dump(db, open(os.environ["FAKE_XW"], "w"))
-print(f"  Absolute upper-left X:  {w['fx']}\n  Absolute upper-left Y:  {w['fy']}")
-print(f"  Width: {w['cw'] + 4}\n  Height: {w['ch'] + 26}\n  Border width: 0")
+# haqiqiy xwininfo -id kabi: MIJOZ maydoni (ramka chegara 2, sarlavha 24)
+print(f"  Absolute upper-left X:  {w['fx'] + 2}\n  Absolute upper-left Y:  {w['fy'] + 24}")
+print(f"  Relative upper-left X:  2\n  Relative upper-left Y:  24")
+print(f"  Width: {w['cw']}\n  Height: {w['ch']}\n  Border width: 0")
 '''
 WMCTRL = r'''#!/usr/bin/env python3
 import json, os, sys
