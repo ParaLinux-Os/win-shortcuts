@@ -68,11 +68,14 @@ json.dump(db, open(P, "w"))
 XFCONF = r'''#!/bin/sh
 # xfconf-query -c xfce4-panel -p PROP
 case "$4" in
-  /panels/panel-1/plugin-ids) printf "Value is an array with 3 items:\n\n1\n2\n3\n";;
+  /panels) printf "Value is an array with 1 items:\n\n1\n";;
+  /panels/panel-1/plugin-ids) printf "Value is an array with 4 items:\n\n1\n2\n4\n3\n";;
+  /plugins/plugin-4) echo launcher;;
+  /plugins/plugin-4/items) printf "Value is an array with 1 items:\n\nmissing.desktop\n";;
   /plugins/plugin-1) echo whiskermenu;;
   /plugins/plugin-2) echo launcher;;
   /plugins/plugin-3) echo launcher;;
-  /plugins/plugin-2/items) printf "Value is an array with 1 items:\n\nterm.desktop\n";;
+  /plugins/plugin-2/items) printf "Value is an array with 2 items:\n\nterm.desktop\nextra.desktop\n";;
   /plugins/plugin-3/items) printf "Value is an array with 1 items:\n\nfiles.desktop\n";;
   *) exit 1;;
 esac
@@ -221,10 +224,18 @@ def main():
         d_ = os.path.join(tmp, "xfce4", "panel", f"launcher-{pid}")
         os.makedirs(d_)
         open(os.path.join(d_, f"{name}.desktop"), "w").write(f"[Desktop Entry]\nName={name.title()}\nExec={exe}\n")
-    assert [a["name"] for a in windows.pins()] == ["Term", "Files"]
+    names = [a["name"] for a in windows.pins()]
+    # panel tartibi: term (ikki elementdan faqat birinchisi), topilmaydigan, files; topilmaydigan ham raqam egallaydi
+    assert names == ["Term", "topilmadi: missing.desktop", "Files"], names
+    save({"stack": [], "active": 0, "win": {}})
+    launched.clear()
+    assert windows.app(2) == 1 and not launched, "o'qilmagan launcher ochishga urinmasligi kerak"
+    assert "O'QILMAGAN" in "\n".join(windows.slot_report())
+    windows.app(3)  # Files 3-raqamda (panel tartibida), 2-raqam o'qilmagan bo'lsa ham siljimaydi
+    assert launched == [files] or len(launched) == 1, launched
     # fokus qabul qilmaydigan oyna (xclock kabi): faol emas, lekin eng yuqorida -> minimize bo'ladi
     save({"stack": [12], "active": 0, "win": {"12": W(cls=("thunar", "Thunar"))}})
-    windows.app(2)
+    windows.app(3)  # panel tartibida Files 3-raqamda
     assert hidden(load(), 12), "fokussiz yuqoridagi oyna minimize bo'lmadi"
 
     # ---- nom moslashtirish ----

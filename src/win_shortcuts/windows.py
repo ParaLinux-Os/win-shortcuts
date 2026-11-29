@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -265,31 +266,36 @@ def _array(text):
 
 
 def _panel_launchers():
-    paths = []
-    for pid in [int(x) for x in _array(_xfconf("/panels/panel-1/plugin-ids")) if x.isdigit()]:
-        if _xfconf(f"/plugins/plugin-{pid}").strip() != "launcher":
-            continue
-        for item in _array(_xfconf(f"/plugins/plugin-{pid}/items")):
-            p = _resolve(item, pid)
-            if p:
-                paths.append(p)
-    return paths
+    """Panel launcherlari tartibida: (element nomi, .desktop yo'li yoki None). Har bir plagindan faqat birinchi element
+    (panelda ko'rinadigan tugma); o'qib bo'lmaganlari ham o'z raqamini egallaydi (raqamlar panel bilan mos qolsin)."""
+    panels = [int(x) for x in _array(_xfconf("/panels")) if x.isdigit()] or [1]
+    out = []
+    for panel in panels:
+        for pid in [int(x) for x in _array(_xfconf(f"/panels/panel-{panel}/plugin-ids")) if x.isdigit()]:
+            if _xfconf(f"/plugins/plugin-{pid}").strip() != "launcher":
+                continue
+            items = _array(_xfconf(f"/plugins/plugin-{pid}/items"))
+            if items:
+                out.append((items[0], _resolve(items[0], pid)))
+    return out
+
+
+def _missing(item):
+    return {"name": f"topilmadi: {item}", "path": None, "keys": [], "missing": True}
 
 
 def pins():
     """Win+1..9 ro'yxati: ~/.config/win-shortcuts/pins.conf (har qatorda .desktop fayl) yoki panel launcherlari."""
     cfg = sc.CONF_DIR / "pins.conf"
+    entries = []
     if cfg.exists():
-        paths = []
         for line in cfg.read_text().splitlines():
             line = line.strip()
             if line and not line.startswith("#"):
-                p = _resolve(line)
-                if p:
-                    paths.append(p)
+                entries.append((line, _resolve(line)))
     else:
-        paths = _panel_launchers()
-    return [a for a in (_load_app(p) for p in paths) if a][:9]
+        entries = _panel_launchers()
+    return [(_load_app(p) if p else None) or _missing(item) for item, p in entries][:9]
 
 
 def _norm(text):
@@ -378,7 +384,8 @@ def slot_report():
             st = ", ".join("minimize" if "HIDDEN" in w["state"] else "ochiq" for w in g["wins"])
             lines.append(f"{i}: {g['name']}{tag} - {len(g['wins'])} oyna [{st}]")
         else:
-            lines.append(f"{i}: {g['name']}{tag} - yopiq (Win+{i} ochadi)")
+            lines.append(f"{i}: {g['name']}{tag} - " + ("O'QILMAGAN launcher" if g["app"] and g["app"].get("missing")
+                                                    else f"yopiq (Win+{i} ochadi)"))
     return lines
 
 
@@ -432,7 +439,21 @@ def _toggle(wins, top=None):
         _activate(wins[-1]["id"])  # hammasi minimize: eng so'nggisini qaytaramiz
 
 
+def _notify(text):
+    if shutil.which("notify-send"):
+        _try(["notify-send", "-a", "win-shortcuts", "-t", "3000", "Win Shortcuts", text])
+
+
 def app(n):
+    try:
+        return _app(n)
+    except Exception as e:  # noqa: BLE001
+        _log("XATO:\n" + traceback.format_exc())
+        _notify(f"Win+{n}: xato: {e}")
+        return 1
+
+
+def _app(n):
     """Win+N = taskbar'ning N-elementi: yopiq bo'lsa ochadi, ochiq+faol bo'lsa minimize, minimize bo'lsa qaytaradi."""
     with open(_state_dir() / f"app{n}.lock", "w") as lock:
         try:
@@ -449,6 +470,10 @@ def app(n):
              + str([(hex(w['id']), w['classes'], sorted(w['state'])) for w in g["wins"]]))
         if g["wins"]:
             _toggle(g["wins"], top)
+        elif g["app"] and g["app"].get("missing"):
+            _log(f"  {g['name']}: launcher fayli o'qilmadi, ochib bo'lmaydi")
+            _notify(f"Win+{n}: {g['name']}")
+            return 1
         elif g["app"]:
             before = {w["id"] for w in _windows()}
             _log("  yopiq: ishga tushiriladi")

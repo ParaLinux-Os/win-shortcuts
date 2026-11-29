@@ -49,6 +49,7 @@ def main(argv=None):
         print("\n".join(windows.slot_report()) or "yo'q")
         print("\nmahkamlangan dasturlar va ularning kalitlari:")
         print("\n".join(f"  {i}: {a['name']} kalitlar={a['keys']}" for i, a in enumerate(windows.pins(), 1)) or "  yo'q")
+        print("\n(raqamlar panelingizdagi launcherlar tartibiga mos bo'lishi kerak; mos kelmasa shu natijani yuboring)")
     elif cmd == "minimize":
         from . import xfce
         xfce.minimize()
