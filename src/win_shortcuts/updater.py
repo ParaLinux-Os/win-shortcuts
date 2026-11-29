@@ -42,7 +42,13 @@ class _Redirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None  # yo'naltirishni o'zimiz o'qiymiz (Location sarlavhasi)
+
+
 _OPENER = urllib.request.build_opener(_Redirect)
+_NO_REDIRECT_OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def _open(url, accept="*/*"):
@@ -51,8 +57,48 @@ def _open(url, accept="*/*"):
     return _OPENER.open(req, timeout=20)
 
 
+def _latest_tag_web():
+    """So'nggi reliz versiyasi: github.com/.../releases/latest yo'naltirishidan (API limiti yo'q)."""
+    url = f"https://github.com/{REPO}/releases/latest"
+    _check_url(url)
+    req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": f"win-shortcuts/{__version__}"})
+    try:
+        _NO_REDIRECT_OPENER.open(req, timeout=20)
+    except urllib.error.HTTPError as e:
+        if e.code in (301, 302, 303, 307, 308):
+            loc = urllib.parse.urlparse(e.headers.get("Location", ""))
+            if loc.netloc in ("", "github.com") and not loc.query:
+                m = re.fullmatch(rf"/{re.escape(REPO)}/releases/tag/v(\d+\.\d+\.\d+)", loc.path, re.I)
+                if m:
+                    return m.group(1)
+        raise
+    return None  # yo'naltirish yo'q: reliz mavjud emas
+
+
+def _friendly(e):
+    if isinstance(e, urllib.error.HTTPError) and e.code in (403, 429):
+        return RuntimeError("GitHub so'rovlar limiti tugagan (IP bo'yicha). Bir soatdan keyin qayta urinib ko'ring.")
+    return e
+
+
 def check_update():
-    """Yangi versiya bo'lsa dict, bo'lmasa None."""
+    """Yangi versiya bo'lsa dict, bo'lmasa None. Avval limitsiz veb usul, bo'lmasa GitHub API."""
+    try:
+        ver = _latest_tag_web()
+    except (OSError, urllib.error.URLError, RuntimeError):
+        try:
+            return _check_update_api()
+        except urllib.error.HTTPError as e:
+            raise _friendly(e) from e
+    if not ver or vtuple(ver) <= vtuple(__version__):
+        return None
+    name = f"win-shortcuts_{ver}_all.deb"
+    base = f"https://github.com/{REPO}/releases/download/v{ver}"
+    return {"version": ver, "name": name, "deb_url": f"{base}/{name}", "size": 0, "digest": None,
+            "sums_url": f"{base}/SHA256SUMS"}
+
+
+def _check_update_api():
     with _open(API, "application/vnd.github+json") as r:
         data = json.loads(r.read(2_000_000))
     m = re.fullmatch(r"v(\d+\.\d+\.\d+)", str(data.get("tag_name", "")))

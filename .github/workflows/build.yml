@@ -35,6 +35,7 @@ jobs:
           python3 tests/test_rootinstall.py
           python3 tests/test_windows.py
           python3 tests/test_snap.py
+          python3 tests/test_updater.py
 
       - name: .deb build
         run: scripts/build_deb.sh "${{ steps.v.outputs.version }}"
