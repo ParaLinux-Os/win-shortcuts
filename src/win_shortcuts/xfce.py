@@ -39,6 +39,9 @@ CMDS = [
     ("<Super>p", ["xfce4-display-settings --minimal"]),
     ("<Super>i", ["xfce4-settings-manager"]),
     ("<Super><Shift>s", ["xfce4-screenshooter -r -c"]),
+    # Windows kabi: dialog so'ramasdan darrov clipboard'ga (-c) oladi
+    ("Print", ["xfce4-screenshooter -f -c"]),
+    ("<Alt>Print", ["xfce4-screenshooter -w -c"]),
     ("<Super>v", ["copyq toggle", "xfce4-popup-clipman"]),
     ("<Super>period", ["emote", "gnome-characters", "gucharmap"]),
     ("<Primary><Shift>Escape", ["xfce4-taskmanager"]),
