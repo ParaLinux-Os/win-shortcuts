@@ -29,6 +29,10 @@ WM = {
     "<Super>d": "show_desktop_key",
     "<Super><Control>Left": "left_workspace_key",
     "<Super><Control>Right": "right_workspace_key",
+    # Windows: Win+Alt+Up/Down (yuqori/pastki yarmi), Win+Ctrl+D (yangi ish stoli)
+    "<Super><Alt>Up": "tile_up_key",
+    "<Super><Alt>Down": "tile_down_key",
+    "<Super><Control>d": "add_workspace_key",
 }
 
 # (tugma, [dastur variantlari])
@@ -38,13 +42,30 @@ CMDS = [
     ("<Super>l", ["xflock4"]),
     ("<Super>p", ["xfce4-display-settings --minimal"]),
     ("<Super>i", ["xfce4-settings-manager"]),
+    ("<Super>u", ["xfce4-accessibility-settings"]),
+    ("<Super>Pause", ["xfce4-about", "xfce4-settings-manager"]),
+    ("<Super>s", ["xfce4-appfinder"]),
+    ("<Super>q", ["xfce4-appfinder"]),
+    # Skrinshot (Windows kabi, dialog so'ramaydi):
+    #   Print = butun ekran -> clipboard; Win+Shift+S = maydon tanlab -> clipboard;
+    #   Alt+Shift+S va Alt+Print = faol oyna -> clipboard; Win+Print = butun ekran -> Pictures/Screenshots
     ("<Super><Shift>s", ["xfce4-screenshooter -r -c"]),
-    # Windows kabi: dialog so'ramasdan darrov clipboard'ga (-c) oladi
     ("Print", ["xfce4-screenshooter -f -c"]),
+    ("<Alt><Shift>s", ["xfce4-screenshooter -w -c"]),
     ("<Alt>Print", ["xfce4-screenshooter -w -c"]),
+    ("<Super>Print", ["sh -c 'mkdir -p \"$HOME/Pictures/Screenshots\" && xfce4-screenshooter -f -s \"$HOME/Pictures/Screenshots\"'"]),
     ("<Super>v", ["copyq toggle", "xfce4-popup-clipman"]),
     ("<Super>period", ["emote", "gnome-characters", "gucharmap"]),
+    ("<Super>semicolon", ["emote", "gnome-characters", "gucharmap"]),
     ("<Primary><Shift>Escape", ["xfce4-taskmanager"]),
+    # ovoz va mikrofon
+    ("<Super><Control>v", ["pavucontrol"]),
+    ("<Super><Alt>k", ["pactl set-source-mute @DEFAULT_SOURCE@ toggle"]),
+    # oynalarni yig'ish/tiklash va kattalashtirish (wmctrl orqali)
+    ("<Super>m", ["wmctrl -k on"]),
+    ("<Super><Shift>m", ["wmctrl -k off"]),
+    ("<Super><Shift>Up", ["wmctrl -r :ACTIVE: -b add,maximized_vert"]),
+    ("<Super><Shift>Down", ["wmctrl -r :ACTIVE: -b remove,maximized_vert,maximized_horz"]),
 ]
 
 
