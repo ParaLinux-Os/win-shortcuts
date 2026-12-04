@@ -16,11 +16,13 @@ import subprocess
 import sys
 import time
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import shortcuts as sc
 
 NORMAL_TYPES = {"NORMAL", "DIALOG"}
+_UNSET = object()
 
 
 def _run(cmd):
@@ -123,9 +125,12 @@ def _windows():
     client = _hex_ids(_run(["xprop", "-root", "_NET_CLIENT_LIST"]))
     extra = [i for i in client if i not in stack]  # xfwm4 minimize qilingan oynalarni stack'ga kiritmaydi
     order = {wid: i for i, wid in enumerate(client)}
+    ids = extra + stack
+    # har bir oyna uchun xprop alohida jarayon: ketma-ket emas, parallel ishga tushiramiz (tezroq)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        infos = list(pool.map(_info, ids))
     wins = []
-    for i in extra + stack:
-        w = _info(i)
+    for i, w in zip(ids, infos):
         w["order"] = order.get(i, 10 ** 6 + i)
         wins.append(w)
     return [w for w in wins if _eligible(w)]
@@ -265,19 +270,52 @@ def _array(text):
     return [l.strip() for l in text.splitlines() if l.strip() and not l.startswith("Value is an array")]
 
 
-def _panel_launchers():
-    """Panel launcherlari tartibida: (element nomi, .desktop yo'li yoki None). Har bir plagindan faqat birinchi element
-    (panelda ko'rinadigan tugma); o'qib bo'lmaganlari ham o'z raqamini egallaydi (raqamlar panel bilan mos qolsin)."""
+def _panel_xml_stamp():
+    """Panel sozlamalari fayli o'zgargan vaqti (kesh haqiqiyligini tekshirish uchun); fayl yo'q bo'lsa None."""
+    try:
+        return (_config_home() / "xfce4" / "xfconf" / "xfce-perchannel-xml" / "xfce4-panel.xml").stat().st_mtime_ns
+    except OSError:
+        return None
+
+
+def _panel_items():
+    """Panel launcherlarining [(element nomi, plugin raqami)] ro'yxati. xfconf-query juda sekin (har bosishda
+    ~20 ta jarayon), shuning uchun natija panel XML fayli o'zgarmaguncha keshlanadi."""
+    stamp = _panel_xml_stamp()
+    cache_file = sc.CONF_DIR / "panel-cache.json"
+    if stamp is not None:
+        try:
+            cached = json.loads(cache_file.read_text())
+            if cached.get("stamp") == stamp:
+                return [(item, pid) for item, pid in cached["items"]]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
     panels = [int(x) for x in _array(_xfconf("/panels")) if x.isdigit()] or [1]
-    out = []
+    items = []
     for panel in panels:
         for pid in [int(x) for x in _array(_xfconf(f"/panels/panel-{panel}/plugin-ids")) if x.isdigit()]:
             if _xfconf(f"/plugins/plugin-{pid}").strip() != "launcher":
                 continue
-            items = _array(_xfconf(f"/plugins/plugin-{pid}/items"))
-            if items:
-                out.append((items[0], _resolve(items[0], pid)))
-    return out
+            found = _array(_xfconf(f"/plugins/plugin-{pid}/items"))
+            if found:
+                items.append((found[0], pid))
+    if stamp is not None and items:
+        try:
+            sc.CONF_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+            tmp = sc.CONF_DIR / "panel-cache.json.tmp"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as f:
+                json.dump({"stamp": stamp, "items": items}, f)
+            os.replace(tmp, cache_file)
+        except OSError:
+            pass
+    return items
+
+
+def _panel_launchers():
+    """Panel launcherlari tartibida: (element nomi, .desktop yo'li yoki None). Har bir plagindan faqat birinchi element
+    (panelda ko'rinadigan tugma); o'qib bo'lmaganlari ham o'z raqamini egallaydi (raqamlar panel bilan mos qolsin)."""
+    return [(item, _resolve(item, pid)) for item, pid in _panel_items()]
 
 
 def _missing(item):
@@ -424,10 +462,11 @@ def _learn(app, before):
             return
 
 
-def _toggle(wins, top=None):
+def _toggle(wins, top=None, active=_UNSET):
     visible = [w for w in wins if "HIDDEN" not in w["state"]]
     ids = {w["id"] for w in visible}
-    active = _active()
+    if active is _UNSET:
+        active = _active()
     # "joriy" oyna: faol oyna yoki (fokus qabul qilmaydigan vidjetlar uchun) eng yuqoridagi ochiq oyna
     current = active if active in ids else (top if top in ids else None)
     if current is not None:
@@ -466,10 +505,11 @@ def _app(n):
             _log(f"app {n}: bunday raqamda element yo'q ({len(slots)} ta element bor)")
             return 1
         g = slots[n - 1]
-        _log(f"app {n}: {g['name']}{' (pin)' if g['app'] else ''} faol={_active() and hex(_active())} oynalar="
+        act = _active()  # bir marta so'raymiz (oldin 3 marta xprop chaqirilardi)
+        _log(f"app {n}: {g['name']}{' (pin)' if g['app'] else ''} faol={act and hex(act)} oynalar="
              + str([(hex(w['id']), w['classes'], sorted(w['state'])) for w in g["wins"]]))
         if g["wins"]:
-            _toggle(g["wins"], top)
+            _toggle(g["wins"], top, act)
         elif g["app"] and g["app"].get("missing"):
             _log(f"  {g['name']}: launcher fayli o'qilmadi, ochib bo'lmaydi")
             _notify(f"Win+{n}: {g['name']}")
