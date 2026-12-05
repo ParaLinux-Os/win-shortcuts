@@ -368,7 +368,7 @@ def _proc_names(pid):
     return {_norm(os.path.basename(c)) for c in cands if c}
 
 
-LEARN_TRIES = 40
+LEARN_TRIES = 24
 
 
 def _load_learned():
@@ -449,7 +449,8 @@ def _launch(path):
 
 
 def _learn(app, before):
-    """Dastur ochilgach paydo bo'lgan oyna sinflarini eslab qolamiz: keyingi safar Exec nomidan qat'i nazar topiladi."""
+    """Dastur ochilgach paydo bo'lgan oyna sinflarini eslab qolamiz: keyingi safar Exec nomidan qat'i nazar topiladi.
+    Oyna paydo bo'lsa True, bo'lmasa (masalan, tray/fon dasturi) False qaytaradi."""
     for _ in range(LEARN_TRIES):
         time.sleep(0.25)
         new = [w for w in _windows() if w["id"] not in before]
@@ -459,7 +460,8 @@ def _learn(app, before):
             learned[app["path"]] = sorted(set(learned.get(app["path"], [])) | set(classes))
             _save_learned(learned)
             _log(f"  eslab qolindi: {app['name']} -> {classes}")
-            return
+            return True
+    return False
 
 
 def _toggle(wins, top=None, active=_UNSET):
@@ -484,12 +486,15 @@ def _notify(text):
 
 
 def app(n):
+    t0 = time.time()
     try:
-        return _app(n)
+        rc = _app(n)
     except Exception as e:  # noqa: BLE001
         _log("XATO:\n" + traceback.format_exc())
         _notify(f"Win+{n}: xato: {e}")
         return 1
+    _log(f"  app {n}: {int((time.time() - t0) * 1000)} ms, natija={rc}")
+    return rc
 
 
 def _app(n):
@@ -503,10 +508,11 @@ def _app(n):
         slots, _, top = _slots()
         if not 1 <= n <= len(slots):
             _log(f"app {n}: bunday raqamda element yo'q ({len(slots)} ta element bor)")
+            _notify(f"Win+{n}: bunday element yo'q (hozir {len(slots)} ta element bor)")
             return 1
         g = slots[n - 1]
         act = _active()  # bir marta so'raymiz (oldin 3 marta xprop chaqirilardi)
-        _log(f"app {n}: {g['name']}{' (pin)' if g['app'] else ''} faol={act and hex(act)} oynalar="
+        _log(f"app {n}: {g['name']}{' (pin)' if g['app'] else ''} faol={act and hex(act)} elementlar={len(slots)} oynalar="
              + str([(hex(w['id']), w['classes'], sorted(w['state'])) for w in g["wins"]]))
         if g["wins"]:
             _toggle(g["wins"], top, act)
@@ -514,11 +520,18 @@ def _app(n):
             _log(f"  {g['name']}: launcher fayli o'qilmadi, ochib bo'lmaydi")
             _notify(f"Win+{n}: {g['name']}")
             return 1
+        elif g["app"] and Path(g["app"]["path"]).stem == "win-shortcuts":
+            # tray (oynasiz) dastur: ishga tushirib bo'lmaydi, oyna ham yo'q
+            _log("  Win Shortcuts: oynasiz tray dastur, ishga tushirilmadi")
+            _notify(f"Win+{n}: Win Shortcuts oynasiz (tray) dastur: soat yonidagi belgisini bosing")
+            return 0
         elif g["app"]:
             before = {w["id"] for w in _windows()}
             _log("  yopiq: ishga tushiriladi")
             _launch(g["app"]["path"])
-            _learn(g["app"], before)
+            if not _learn(g["app"], before):
+                _log(f"  {g['name']}: ishga tushdi, lekin oyna paydo bo'lmadi (fon yoki tray dastur bo'lishi mumkin)")
+                _notify(f"Win+{n}: {g['name']} oyna ochmadi (fon yoki tray dastur bo'lishi mumkin)")
         return 0
 
 
