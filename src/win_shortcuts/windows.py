@@ -520,8 +520,9 @@ def _app(n):
             _log(f"  {g['name']}: launcher fayli o'qilmadi, ochib bo'lmaydi")
             _notify(f"Win+{n}: {g['name']}")
             return 1
-        elif g["app"] and Path(g["app"]["path"]).stem == "win-shortcuts":
+        elif g["app"] and "win-shortcuts" in g["app"]["keys"]:
             # tray (oynasiz) dastur: ishga tushirib bo'lmaydi, oyna ham yo'q
+            # (panel launcher fayllari raqamli nomda bo'ladi, shuning uchun Exec dan olingan kalit bo'yicha aniqlanadi)
             _log("  Win Shortcuts: oynasiz tray dastur, ishga tushirilmadi")
             _notify(f"Win+{n}: Win Shortcuts oynasiz (tray) dastur: soat yonidagi belgisini bosing")
             return 0
