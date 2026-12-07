@@ -17,7 +17,7 @@ case "$4" in
   /plugins/plugin-2) echo launcher;;
   /plugins/plugin-3) echo launcher;;
   /plugins/plugin-2/items) printf "Value is an array with 1 items:\n\nterm.desktop\n";;
-  /plugins/plugin-3/items) printf "Value is an array with 1 items:\n\nwin-shortcuts.desktop\n";;
+  /plugins/plugin-3/items) printf "Value is an array with 1 items:\n\n1700000000.desktop\n";;
   *) exit 1;;
 esac
 '''
@@ -74,7 +74,7 @@ def main():
     xml_file = os.path.join(xml, "xfce4-panel.xml")
     open(xml_file, "w").write("<channel/>")
     first = windows._panel_items()
-    assert first == [("term.desktop", 2), ("win-shortcuts.desktop", 3)], first
+    assert first == [("term.desktop", 2), ("1700000000.desktop", 3)], first
     n1 = calls()
     assert n1 > 0, "birinchi chaqiruv xfconf-query ishlatishi kerak"
     assert windows._panel_items() == first
@@ -101,10 +101,11 @@ def main():
     windows._launch = launched.append
     apps = os.path.join(tmp, "apps")
     os.makedirs(apps)
-    for pid, name in ((2, "term"), (3, "win-shortcuts")):
+    # Xfce paneli launcher fayllarini raqamli nom bilan saqlaydi (masalan 1700000000.desktop)
+    for pid, fname, exe in ((2, "term.desktop", "term"), (3, "1700000000.desktop", "win-shortcuts")):
         d = os.path.join(tmp, "xfce4", "panel", f"launcher-{pid}")
         os.makedirs(d)
-        open(os.path.join(d, f"{name}.desktop"), "w").write(f"[Desktop Entry]\nName={name}\nExec={name}\n")
+        open(os.path.join(d, fname), "w").write(f"[Desktop Entry]\nName=Win Shortcuts\nExec={exe}\n")
     json.dump({"stack": [], "win": {}}, open(db_path, "w"))
     assert windows.app(6) == 1 and any("bunday element yo'q" in m for m in msgs), msgs
     msgs.clear()
